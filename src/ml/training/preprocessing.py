@@ -48,6 +48,8 @@ TRACEABILITY_COLUMNS = [
 
 MODEL_EXCLUSION_COLUMNS = [
 
+    "HAS_NEXT_CYCLE"
+
     # --------------------------------------------------------
     # Administrative
     # --------------------------------------------------------

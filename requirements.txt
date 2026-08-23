@@ -16,3 +16,4 @@ pytest
 httpx
 setuptools
 lifelines
+mapie==1.5.0

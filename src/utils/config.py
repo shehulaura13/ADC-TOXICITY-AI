@@ -1,7 +1,11 @@
 
 from pathlib import Path
 
-MODEL_VERSION = "v1.0.0"
+MODEL_VERSION = "v1.1.0"
+
+# Previous frozen model package.
+# v1.1.0 adds conformal uncertainty around the v1.0.0 model.
+BASE_MODEL_VERSION = "v1.0.0"
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
