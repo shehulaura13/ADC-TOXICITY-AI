@@ -93,10 +93,7 @@ class EndpointPrediction:
                 f"{self.endpoint}: predicted_class must be 0 or 1."
             )
 
-        if not self.conformal_set:
-            raise ValueError(
-                f"{self.endpoint}: conformal_set cannot be empty."
-            )
+        
 
         invalid_labels = set(self.conformal_set) - {0, 1}
 

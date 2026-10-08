@@ -7,10 +7,10 @@ ADC Toxicity Risk Model
 Conformal classification uncertainty using MAPIE 1.5.0.
 
 Release:
-    v1.1.0
+    v1.2.0
 
-Base model:
-    v1.0.0 frozen XGBoost classifier
+Model:
+    v1.2.0 frozen XGBoost classifier
 
 Method:
     Split Conformal Classification
@@ -20,7 +20,7 @@ Primary confidence level:
     90%
 
 Important methodological rule:
-    The conformal predictor operates on the frozen base model's
+    The conformal predictor operates on the frozen model's
     RAW probabilities.
 
     It does NOT use the existing probability calibrator.
@@ -47,7 +47,6 @@ The locked TEST dataset is never used to fit conformal parameters.
 """
 
 import json
-import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -68,7 +67,6 @@ from src.utils.config import (
     REPORTS_DIR,
     MODEL_DIR,
     MODEL_VERSION,
-    BASE_MODEL_VERSION,
 )
 
 from src.ml.training.population import (
@@ -98,12 +96,7 @@ CONFORMAL_CONFIDENCE_LEVEL = 0.90
 
 CONFORMITY_SCORE = "lac"
 
-BASE_MODEL_DIR = (
-    MODEL_DIR
-    / BASE_MODEL_VERSION
-)
-
-V11_MODEL_DIR = (
+CURRENT_MODEL_DIR = (
     MODEL_DIR
     / MODEL_VERSION
 )
@@ -145,49 +138,32 @@ def load_dataset(
 
 
 # =============================================================================
-# BASE MODEL ARTIFACTS
+# CURRENT MODEL ARTIFACTS
 # =============================================================================
 
-def get_base_model_dir(
+def get_current_model_dir(
     target: str,
 ) -> Path:
-    """
-    Return the frozen v1.0.0 XGBoost artifact directory.
-    """
+    """Return the current frozen XGBoost artifact directory."""
 
     return (
-        BASE_MODEL_DIR
+        CURRENT_MODEL_DIR
         / target
         / "xgboost"
     )
 
 
-def get_v11_model_dir(
-    target: str,
-) -> Path:
-    """
-    Return the v1.1.0 XGBoost artifact directory.
-    """
-
-    return (
-        V11_MODEL_DIR
-        / target
-        / "xgboost"
-    )
-
-
-def load_base_artifacts(
+def load_current_artifacts(
     target: str,
 ):
     """
-    Load the immutable v1.0.0 model and TRAIN-fitted preprocessor.
+    Load the frozen v1.2.0 model and TRAIN-fitted preprocessor.
 
-    These artifacts are never modified.
+    The model and preprocessor are not refitted during conformalization.
+    Only the conformal layer is fitted on calibration_final.csv.
     """
 
-    model_dir = get_base_model_dir(
-        target
-    )
+    model_dir = get_current_model_dir(target)
 
     required = [
         "model.joblib",
@@ -198,53 +174,42 @@ def load_base_artifacts(
     ]
 
     for filename in required:
-
         path = model_dir / filename
-
         if not path.exists():
-
             raise FileNotFoundError(
-                f"{target}: missing v1.0.0 artifact:\n"
-                f"{path}"
+                f"{target}: missing current model artifact:\n{path}"
             )
 
-    model = joblib.load(
-        model_dir
-        / "model.joblib"
-    )
-
-    preprocessor = joblib.load(
-        model_dir
-        / "preprocessor.joblib"
-    )
+    model = joblib.load(model_dir / "model.joblib")
+    preprocessor = joblib.load(model_dir / "preprocessor.joblib")
 
     processed_feature_names = pd.read_csv(
-        model_dir
-        / "processed_feature_names.csv"
+        model_dir / "processed_feature_names.csv"
     )["feature"].tolist()
 
     source_feature_names = pd.read_csv(
-        model_dir
-        / "source_feature_names.csv"
+        model_dir / "source_feature_names.csv"
     )["feature"].tolist()
 
-    with open(
-        model_dir / "metadata.json",
-        "r",
-        encoding="utf-8",
-    ) as f:
-
+    with open(model_dir / "metadata.json", "r", encoding="utf-8") as f:
         metadata = json.load(f)
+
+    if metadata.get("version") != MODEL_VERSION:
+        raise AssertionError(
+            f"{target}: model artifact version "
+            f"{metadata.get('version')} != expected {MODEL_VERSION}"
+        )
+
+    if not hasattr(model, "predict_proba"):
+        raise AssertionError(
+            f"{target}: model artifact does not provide predict_proba()."
+        )
 
     return {
         "model": model,
         "preprocessor": preprocessor,
-        "processed_feature_names": (
-            processed_feature_names
-        ),
-        "source_feature_names": (
-            source_feature_names
-        ),
+        "processed_feature_names": processed_feature_names,
+        "source_feature_names": source_feature_names,
         "metadata": metadata,
     }
 
@@ -264,7 +229,7 @@ def prepare_calibration_data(
     IMPORTANT:
         No fitting occurs here.
 
-    The preprocessing object was already fitted on TRAIN in v1.0.0.
+    The preprocessing object was already fitted on TRAIN in the current model version.
     """
 
     calibration_model = (
@@ -308,62 +273,6 @@ def prepare_calibration_data(
         "X_processed": X_cal_processed,
         "y": y_cal,
     }
-
-
-# =============================================================================
-# COPY V1.0 MODEL PACKAGE
-# =============================================================================
-
-def initialize_v11_package(
-    target: str,
-):
-    """
-    Create the v1.1.0 package starting from the immutable v1.0.0 artifacts.
-
-    We copy the base model/preprocessor manifests into the new release,
-    then add conformal-specific artifacts.
-
-    v1.0.0 remains untouched.
-    """
-
-    source_dir = get_base_model_dir(
-        target
-    )
-
-    destination_dir = get_v11_model_dir(
-        target
-    )
-
-    destination_dir.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    copy_files = [
-        "model.joblib",
-        "preprocessor.joblib",
-        "processed_feature_names.csv",
-        "source_feature_names.csv",
-    ]
-
-    for filename in copy_files:
-
-        source = (
-            source_dir
-            / filename
-        )
-
-        destination = (
-            destination_dir
-            / filename
-        )
-
-        shutil.copy2(
-            source,
-            destination,
-        )
-
-    return destination_dir
 
 
 # =============================================================================
@@ -773,10 +682,6 @@ def save_conformal_metadata(
     metadata = {
         "model_version": MODEL_VERSION,
 
-        "base_model_version": (
-            BASE_MODEL_VERSION
-        ),
-
         "target": target,
 
         "method": (
@@ -906,12 +811,7 @@ def run_conformal_target(
     print("=" * 80)
 
     print(
-        f"Base model version : "
-        f"{BASE_MODEL_VERSION}"
-    )
-
-    print(
-        f"Release version    : "
+        f"Model version      : "
         f"{MODEL_VERSION}"
     )
 
@@ -926,10 +826,10 @@ def run_conformal_target(
     )
 
     # -------------------------------------------------------------------------
-    # Load frozen base artifacts
+    # Load current frozen model artifacts
     # -------------------------------------------------------------------------
 
-    base = load_base_artifacts(
+    base = load_current_artifacts(
         target
     )
 
@@ -940,13 +840,11 @@ def run_conformal_target(
     )
 
     # -------------------------------------------------------------------------
-    # Initialize v1.1 package
+    # Write conformal artifact into the current model package
     # -------------------------------------------------------------------------
 
-    model_dir = (
-        initialize_v11_package(
-            target
-        )
+    model_dir = get_current_model_dir(
+        target
     )
 
     report_dir = (
@@ -1024,7 +922,7 @@ def run_conformal_target(
     # Fit conformity scores
     #
     # IMPORTANT:
-    # MAPIE does NOT refit the base model because
+    # MAPIE does NOT refit the frozen model because
     # prefit=True.
     # -------------------------------------------------------------------------
 
@@ -1230,19 +1128,19 @@ def run_conformal_target(
 
 
 # =============================================================================
-# UPDATE V1.1 MODEL METADATA
+# UPDATE CURRENT MODEL METADATA
 # =============================================================================
 
-def update_v11_metadata(
+def update_model_metadata(
     target: str,
     conformal_metrics: dict,
 ):
     """
-    Update the v1.1 package metadata after conformal artifacts
+    Update the current model package metadata after conformal artifacts
     have been successfully created.
     """
 
-    model_dir = get_v11_model_dir(
+    model_dir = get_current_model_dir(
         target
     )
 
@@ -1278,10 +1176,6 @@ def update_v11_metadata(
     ] = (
         "frozen_with_conformal_uncertainty"
     )
-
-    metadata[
-        "base_model_version"
-    ] = BASE_MODEL_VERSION
 
     metadata[
         "conformal"
@@ -1351,34 +1245,13 @@ def run_conformal():
 
     print("=" * 80)
     print(
-        "V1.1.0 CONFORMAL CLASSIFICATION UNCERTAINTY"
+        f"V1.2.0 CONFORMAL CLASSIFICATION UNCERTAINTY"
     )
     print("=" * 80)
 
     print(
-        f"Base model version : "
-        f"{BASE_MODEL_VERSION}"
+        f"Model version : {MODEL_VERSION}"
     )
-
-    print(
-        f"New package version : "
-        f"{MODEL_VERSION}"
-    )
-
-    if MODEL_VERSION == BASE_MODEL_VERSION:
-
-        raise RuntimeError(
-            "MODEL_VERSION must be different from "
-            "BASE_MODEL_VERSION for v1.1.0 conformal release."
-        )
-
-    if MODEL_VERSION != "v1.1.0":
-
-        print(
-            "\nWARNING: expected release version "
-            "'v1.1.0'. Current value is "
-            f"'{MODEL_VERSION}'."
-        )
 
     calibration_df = load_dataset(
         "calibration_final.csv"
@@ -1407,7 +1280,7 @@ def run_conformal():
             )
         )
 
-        update_v11_metadata(
+        update_model_metadata(
             target=target,
             conformal_metrics=(
                 result["metrics"]
@@ -1427,9 +1300,6 @@ def run_conformal():
             "Target": result["target"],
             **result["metrics"],
             "Model_Version": MODEL_VERSION,
-            "Base_Model_Version": (
-                BASE_MODEL_VERSION
-            ),
         }
         for result in results
     ])
@@ -1471,3 +1341,5 @@ def run_conformal():
 
 if __name__ == "__main__":
     run_conformal()
+
+

@@ -1,10 +1,8 @@
 from pathlib import Path
-
 import joblib
 from datetime import datetime
 import json
 import sklearn
-
 from sklearn.linear_model import LogisticRegression
 from src.utils.constants import DEFAULT_THRESHOLD
 
@@ -34,6 +32,7 @@ def build_logistic_model():
     )
 
     return model
+
 def train_logistic_model(
         model,
     X_train,
@@ -48,12 +47,14 @@ def train_logistic_model(
     )
 
     return model
+
 def predict_probabilities(
     model,
     X,
 ):
 
     return model.predict_proba(X)[:,1]
+
 def predict_classes(
     probabilities,
     threshold=DEFAULT_THRESHOLD,

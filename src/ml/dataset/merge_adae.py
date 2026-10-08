@@ -1,9 +1,8 @@
 import pandas as pd
-
 from src.utils.merge_utils import safe_merge
 from src.utils.constants import TOXICITY_MAP
 
-TOXICITY_MAP = TOXICITY_MAP
+
 
   
 def merge_adae(
@@ -76,7 +75,7 @@ def merge_adae(
 
     })
 
-    print("summary columns:" , summary.columns.tolist())
+   
 
     expected = [
     "ANC_G3",

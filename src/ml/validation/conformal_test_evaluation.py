@@ -42,7 +42,7 @@ TARGETS = [
     "NEXT_LIVER_G3",
 ]
 
-BASE_MODEL_VERSION = "v1.0.0"
+
 
 CONFORMAL_CONFIDENCE_LEVEL = 0.90
 
@@ -169,13 +169,13 @@ def load_conformal_package(
         )
 
     if metadata.get(
-        "base_model_version"
-    ) != BASE_MODEL_VERSION:
+        "version"
+    ) != MODEL_VERSION:
 
         raise AssertionError(
-            f"{target}: base model version "
-            f"{metadata.get('base_model_version')} != "
-            f"expected {BASE_MODEL_VERSION}"
+            f"{target}: artifact version "
+            f"{metadata.get('version')} != "
+            f"expected {MODEL_VERSION}"
         )
 
     if not hasattr(
@@ -822,9 +822,7 @@ def evaluate_target(
         f"Model version   : {MODEL_VERSION}"
     )
 
-    print(
-        f"Base model      : {BASE_MODEL_VERSION}"
-    )
+    
 
     print(
         f"TEST rows       : {len(y_test):,}"
@@ -977,9 +975,7 @@ def evaluate_target(
             {
                 "Target": target,
                 "Model_Version": MODEL_VERSION,
-                "Base_Model_Version": (
-                    BASE_MODEL_VERSION
-                ),
+                
                 **metrics,
             }
         ]
@@ -1061,9 +1057,7 @@ def evaluate_target(
     evaluation_metadata = {
         "model_version": MODEL_VERSION,
 
-        "base_model_version": (
-            BASE_MODEL_VERSION
-        ),
+        
 
         "target": target,
 

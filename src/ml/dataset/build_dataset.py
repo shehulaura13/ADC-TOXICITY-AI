@@ -1,7 +1,5 @@
 import logging
-
 import pandas as pd
-
 from src.ml.dataset.timeline import build_timeline
 from src.ml.dataset.merge_adsl import merge_adsl
 from src.ml.dataset.merge_adlb import merge_adlb
@@ -11,7 +9,6 @@ from src.ml.dataset.merge_adae import merge_adae
 from src.ml.dataset.merge_rs import merge_rs
 from src.ml.dataset.merge_ds import merge_ds
 from src.ml.dataset.validator import validate_ml_master
-
 from src.utils.config import (
     ADAM_DATA,
     SDTM_DATA,

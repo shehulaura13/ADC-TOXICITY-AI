@@ -4,6 +4,7 @@ from src.ml.governance.model_manifest import (
     build_model_manifest,
     save_manifest,
 )
+from src.utils.config import MODEL_VERSION
 
 
 # =============================================================================
@@ -17,7 +18,7 @@ PROJECT_ROOT = (
     .parent
 )
 
-MODEL_VERSION = "v1.0.0"
+
 
 TARGETS = [
     "NEXT_ANY_G3",

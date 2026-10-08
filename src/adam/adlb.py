@@ -1,5 +1,4 @@
 import pandas as pd
-
 from src.utils.config import ADAM_DATA
 from src.adam.validators.adlb_validator import validate_adlb
 

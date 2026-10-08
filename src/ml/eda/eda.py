@@ -55,7 +55,7 @@ def main():
 
     input_path = (
         ML_DATA
-        / "train_features.csv"
+        / "train_final.csv"
     )
 
     print(

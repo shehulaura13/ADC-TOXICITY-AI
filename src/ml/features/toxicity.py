@@ -1,10 +1,13 @@
 import numpy as np
 import pandas as pd
 
-from src.utils.constants import CURRENT_TOXICITY_COLUMNS
+from src.utils.constants import (
+    CURRENT_TOXICITY_COLUMNS,
+    TIME_SINCE_NEVER_VALUE,
+)
 
 
-def time_since_last_event(
+def _time_since_last_event(
     series: pd.Series,
 ) -> pd.Series:
 
@@ -12,50 +15,57 @@ def time_since_last_event(
 
     last_event = None
 
-    for i, value in enumerate(series):
+    for position, value in enumerate(
+        series
+    ):
 
         if value == 1:
 
-            last_event = i
+            last_event = position
+
+            # Event occurred in the immediately
+            # preceding history position.
             result.append(0)
 
         elif last_event is None:
 
-            result.append(np.nan)
+            result.append(
+                np.nan
+            )
 
         else:
 
             result.append(
-                i - last_event
+                position
+                - last_event
             )
 
     return pd.Series(
         result,
         index=series.index,
+        dtype=float,
     )
 
 
-def consecutive_events(
+def _consecutive_events(
     series: pd.Series,
 ) -> pd.Series:
 
     streak = 0
-    output = []
+    result = []
 
     for value in series:
 
         if value == 1:
-
             streak += 1
 
         else:
-
             streak = 0
 
-        output.append(streak)
+        result.append(streak)
 
     return pd.Series(
-        output,
+        result,
         index=series.index,
     )
 
@@ -64,80 +74,105 @@ def build_toxicity_features(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    df = (
-        df.sort_values(
+    result = (
+        df
+        .sort_values(
             ["USUBJID", "CYCLE"]
         )
         .reset_index(drop=True)
         .copy()
     )
 
-    # ========================================================
-    # Previous-cycle toxicity
-    # ========================================================
+    for column in (
+        CURRENT_TOXICITY_COLUMNS
+    ):
 
-    for col in CURRENT_TOXICITY_COLUMNS:
-
-        df[f"PREV_{col}"] = (
-            df.groupby("USUBJID")[col]
+        previous = (
+            result.groupby(
+                "USUBJID",
+                sort=False,
+            )[column]
             .shift(1)
             .fillna(0)
             .astype(int)
         )
 
-    # ========================================================
-    # Historical toxicity
-    # ========================================================
+        result[
+            f"PREV_{column}"
+        ] = previous
 
-    for col in CURRENT_TOXICITY_COLUMNS:
-
-        history = (
-            df.groupby("USUBJID")[col]
-            .shift(1)
-            .fillna(0)
-        )
-
-        grouped = history.groupby(
-            df["USUBJID"]
+        grouped = previous.groupby(
+            result["USUBJID"],
+            sort=False,
         )
 
         # ----------------------------------------------------
-        # Time since previous toxicity
+        # Has the event ever occurred previously?
         # ----------------------------------------------------
 
-        df[f"TIME_SINCE_{col}"] = (
+        result[
+            f"EVER_HAD_{column}"
+        ] = (
+            grouped
+            .cummax()
+            .astype("int8")
+        )
+
+        # ----------------------------------------------------
+        # Time since previous event
+        # ----------------------------------------------------
+
+        time_since = (
             grouped.transform(
-                time_since_last_event
+                _time_since_last_event
+            )
+        )
+
+        result[
+            f"TIME_SINCE_{column}"
+        ] = (
+            time_since
+            .fillna(
+                TIME_SINCE_NEVER_VALUE
             )
         )
 
         # ----------------------------------------------------
-        # Consecutive toxicity episodes
+        # Consecutive historical episodes
         # ----------------------------------------------------
 
-        df[f"CONSEC_{col}"] = (
+        result[
+            f"CONSEC_{column}"
+        ] = (
             grouped.transform(
-                consecutive_events
+                _consecutive_events
             )
-        )
-
-        # ----------------------------------------------------
-        # Number of previous toxicity episodes
-        # ----------------------------------------------------
-
-        df[f"N_{col}"] = (
-            grouped.cumsum()
             .astype(int)
         )
 
         # ----------------------------------------------------
-        # Number of toxicity events in previous 3 cycles
+        # Historical event count
         # ----------------------------------------------------
 
-        df[f"{col}_LAST3"] = (
+        result[
+            f"N_{column}"
+        ] = (
+            grouped
+            .cumsum()
+            .astype(int)
+        )
+
+        # ----------------------------------------------------
+        # Events in previous three cycles
+        # ----------------------------------------------------
+
+        result[
+            f"{column}_LAST3"
+        ] = (
             grouped.transform(
-                lambda x: (
-                    x.rolling(
+                lambda values: (
+                    values
+                    .rolling(
                         window=3,
                         min_periods=1,
                     )
@@ -147,21 +182,29 @@ def build_toxicity_features(
             .astype(int)
         )
 
-    # ========================================================
-    # Previous overall toxicity burden
-    # ========================================================
+    # --------------------------------------------------------
+    # Historical overall AE burden
+    # --------------------------------------------------------
 
-    df["PREV_MAX_CTCAE"] = (
-        df.groupby("USUBJID")["MAX_CTCAE"]
+    result["PREV_MAX_CTCAE"] = (
+        result.groupby(
+            "USUBJID",
+            sort=False,
+        )["MAX_CTCAE"]
         .shift(1)
         .fillna(0)
     )
 
-    df["PREV_N_AE"] = (
-        df.groupby("USUBJID")["N_AE"]
+    result["PREV_N_AE"] = (
+        result.groupby(
+            "USUBJID",
+            sort=False,
+        )["N_AE"]
         .shift(1)
         .fillna(0)
     )
 
-    return df
+    return result
+
+
 

@@ -1,5 +1,4 @@
 import pandas as pd
-
 from src.utils.config import SDTM_DATA, DATE_FORMAT,STUDYID,DOMAIN_AE
 from src.sdtm.validators.ae_validator import validate_ae
 

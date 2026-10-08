@@ -21,7 +21,7 @@ CLINICAL_PLOT_COLUMNS = [
     "LVEF",
     "EXDOSEKG",
     "CUM_DOSE",
-    "DOSE_INTENSITY",
+    
 ]
 
 
@@ -151,7 +151,7 @@ def boxplots_by_target(
             "LVEF",
             "CUM_DOSE",
             "EXDOSEKG",
-            "DOSE_INTENSITY",
+           
         ],
     )
 
@@ -195,7 +195,7 @@ def boxplots_by_target(
                 group1,
             ],
             tick_labels=[
-                "No G3+",
+                "No Next-cycle G3+",
                 "Next-cycle G3+",
             ],
         )

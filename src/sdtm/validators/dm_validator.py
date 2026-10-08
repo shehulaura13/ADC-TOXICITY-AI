@@ -1,14 +1,4 @@
-"""
-SDTM Validation
 
-Purpose
--------
-Validate SDTM domains before they are saved.
-
-Current domains
----------------
-- DM
-"""
 
 from __future__ import annotations
 
@@ -16,10 +6,7 @@ import pandas as pd
 
 
 def validate_dm(dm: pd.DataFrame) -> None:
-    """
-    Validate the SDTM Demographics (DM) domain.
-    Raises ValueError if validation fails.
-    """
+   
 
     print("\n==============================")
     print("Validating SDTM DM...")

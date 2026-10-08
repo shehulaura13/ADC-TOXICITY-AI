@@ -1,7 +1,4 @@
-from pathlib import Path
-
 import pandas as pd
-
 from src.utils.config import SDTM_DATA, DATE_FORMAT,STUDYID,DOMAIN_EX,EXTRT,EXDOSFRQ,EXDOSU,EXROUTE
 from src.sdtm.validators.ex_validator import validate_ex
 

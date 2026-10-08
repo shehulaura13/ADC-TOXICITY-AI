@@ -1,14 +1,16 @@
 import pandas as pd
 
-from src.utils.constants import LONGITUDINAL_LABS
-
 from src.ml.features.feature_utils import (
-    previous_value,
     delta,
     percent_change,
+    previous_value,
+    rolling_max,
     rolling_mean,
     rolling_min,
-    rolling_max,
+)
+
+from src.utils.constants import (
+    LONGITUDINAL_LABS,
 )
 
 
@@ -16,84 +18,122 @@ def build_temporal_features(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    df = (
-        df.sort_values(
+    result = (
+        df
+        .sort_values(
             ["USUBJID", "CYCLE"]
         )
         .reset_index(drop=True)
         .copy()
     )
 
-    # ========================================================
-    # Previous-cycle values
-    # ========================================================
+    baseline = (
+        result["CYCLE"] == 0
+    )
+
+    result["HAS_PREVIOUS_CYCLE"] = (
+        result["CYCLE"] > 0
+    ).astype("int8")
 
     for lab in LONGITUDINAL_LABS:
 
-        df[f"{lab}_PREV"] = previous_value(
-            df,
+        previous_col = (
+            f"{lab}_PREV"
+        )
+
+        change_col = (
+            f"{lab}_CHANGE"
+        )
+
+        pct_change_col = (
+            f"{lab}_PCT_CHANGE"
+        )
+
+        # ----------------------------------------------------
+        # Previous cycle
+        # ----------------------------------------------------
+
+        result[previous_col] = (
+            previous_value(
+                result,
+                lab,
+            )
+        )
+
+        # Baseline has no previous cycle.
+        # For the previous-value representation,
+        # baseline is anchored to its current measurement.
+        result.loc[
+            baseline,
+            previous_col,
+        ] = result.loc[
+            baseline,
             lab,
+        ]
+
+        # ----------------------------------------------------
+        # Change
+        # ----------------------------------------------------
+
+        result[change_col] = delta(
+            result[lab],
+            result[previous_col],
         )
 
-    # ========================================================
-    # Absolute changes
-    # ========================================================
+        result.loc[
+            baseline,
+            change_col,
+        ] = 0.0
 
-    for lab in LONGITUDINAL_LABS:
+        # ----------------------------------------------------
+        # Relative change
+        # ----------------------------------------------------
 
-        df[f"{lab}_CHANGE"] = delta(
-            df[lab],
-            df[f"{lab}_PREV"],
+        result[pct_change_col] = (
+            percent_change(
+                result[lab],
+                result[previous_col],
+            )
         )
 
-    # ========================================================
-    # Percentage changes
-    # ========================================================
+        result.loc[
+            baseline,
+            pct_change_col,
+        ] = 0.0
 
-    for lab in LONGITUDINAL_LABS:
+        # ----------------------------------------------------
+        # Historical windows
+        #
+        # These use PREVIOUS cycles only.
+        # ----------------------------------------------------
 
-        df[f"{lab}_PCT_CHANGE"] = percent_change(
-            df[lab],
-            df[f"{lab}_PREV"],
-        )
-
-    # ========================================================
-    # Previous 3-cycle mean
-    # ========================================================
-
-    for lab in LONGITUDINAL_LABS:
-
-        df[f"{lab}_MEAN_3"] = rolling_mean(
-            df,
+        result[
+            f"{lab}_MEAN_3"
+        ] = rolling_mean(
+            result,
             lab,
             window=3,
         )
 
-    # ========================================================
-    # Previous 3-cycle minimum
-    # ========================================================
-
-    for lab in LONGITUDINAL_LABS:
-
-        df[f"{lab}_MIN_3"] = rolling_min(
-            df,
+        result[
+            f"{lab}_MIN_3"
+        ] = rolling_min(
+            result,
             lab,
             window=3,
         )
 
-    # ========================================================
-    # Previous 3-cycle maximum
-    # ========================================================
-
-    for lab in LONGITUDINAL_LABS:
-
-        df[f"{lab}_MAX_3"] = rolling_max(
-            df,
+        result[
+            f"{lab}_MAX_3"
+        ] = rolling_max(
+            result,
             lab,
             window=3,
         )
 
-    return df
+    return result
+
+
 
 
 

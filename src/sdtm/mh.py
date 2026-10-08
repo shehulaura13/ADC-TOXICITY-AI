@@ -1,5 +1,4 @@
 import pandas as pd
-
 from src.utils.config import SDTM_DATA,STUDYID,DOMAIN_MH
 from src.sdtm.validators.mh_validator import validate_mh
 
@@ -95,7 +94,7 @@ def build_mh(patients):
 
 def save_mh(mh):
 
-    SDTM_DATA.mkdir(parents=True, exist_ok=True)
+    
 
     output = SDTM_DATA / "mh.csv"
 

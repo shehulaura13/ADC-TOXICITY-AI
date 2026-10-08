@@ -14,6 +14,7 @@ import shap
 from src.utils.config import (
     ML_DATA,
     REPORTS_DIR,
+    MODEL_VERSION
 )
 
 from src.ml.training.population import (
@@ -30,8 +31,7 @@ from src.ml.training.preprocessing import (
 # CONFIGURATION
 # =============================================================================
 
-BASE_MODEL_VERSION = "v1.0.0"
-RELEASE_VERSION = "v1.1.0"
+
 
 TARGETS = [
     "NEXT_ANY_G3",
@@ -42,7 +42,7 @@ TARGETS = [
 
 MODEL_ROOT = (
     Path("models")
-    / BASE_MODEL_VERSION
+    / MODEL_VERSION
 )
 
 TEST_DATASET = (
@@ -515,14 +515,11 @@ def build_patient_summary(
 
         "endpoint": target,
 
-        "base_model_version": (
-            BASE_MODEL_VERSION
+        "model_version": (
+            MODEL_VERSION
         ),
 
-        "release_version": (
-            RELEASE_VERSION
-        ),
-
+       
         "raw_probability": float(
             raw_probability
         ),

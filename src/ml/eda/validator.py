@@ -1,9 +1,6 @@
 import pandas as pd
 
-from src.utils.config import (
-    EDA_FIGURES,
-    EDA_TABLES,
-)
+
 
 from src.ml.eda.eda_scope import (
     TARGET_COLUMNS,
@@ -132,19 +129,7 @@ def validate_eda(
             "No patients found."
         )
 
-    # ========================================================
-    # Output directories
-    # ========================================================
-
-    EDA_TABLES.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    EDA_FIGURES.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
+  
 
     print(
         f"Patients: {patients:,}"

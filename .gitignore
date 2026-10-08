@@ -4,6 +4,7 @@ venv/
 
 # Python cache
 __pycache__/
+.pytest_cache/
 *.py[cod]
 *.pyo
 
@@ -22,6 +23,10 @@ SIMULATED_DATASET/
 # Trained model artifacts
 models/
 
+#mlflow
+mlflow.db
+mlruns/
+
 # Generated reports / outputs
 reports/
 
@@ -31,4 +36,9 @@ Thumbs.db
 
 # IDE / editor files
 .vscode/
+
+#zip
+.zip
+
+
 

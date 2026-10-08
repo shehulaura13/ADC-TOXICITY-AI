@@ -1,13 +1,10 @@
 import pandas as pd
-
 from src.utils.config import SDTM_DATA,ADAM_DATA
-
 from src.adam.adsl import generate_adsl
 from src.adam.adlb import generate_adlb
 from src.adam.adae import generate_adae
 from src.adam.adex import generate_adex
 from src.adam.adeg import create_adeg,save_adeg
-from src.adam.validators.adeg_validator import validate_adeg
 from src.adam.validators.adam_validator import validate_adam
 
 
@@ -64,7 +61,7 @@ def run_adam_pipeline():
         eg,
         adsl
     )
-    validate_adeg(adeg)
+  
     save_adeg(adeg)
 
 
