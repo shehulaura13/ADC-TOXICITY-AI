@@ -1,73 +1,215 @@
 from __future__ import annotations
 
+import argparse
 import json
-from dataclasses import asdict
-from typing import Iterable
+from pathlib import Path
 
-from src.ml.risk.ensemble import RiskCopilotEngine, COPILOT_VERSION, TARGETS
-from src.ml.risk.risk_policy import assess_endpoint, determine_overall_risk, determine_review_status
-from src.ml.risk.types import ClinicalContext, EndpointPrediction, RiskAssessment
-from src.utils.config import MODEL_VERSION
+import pandas as pd
 
-
-def validate_predictions(predictions: Iterable[EndpointPrediction]) -> tuple[EndpointPrediction, ...]:
-    predictions = tuple(predictions)
-    names = [p.endpoint for p in predictions]
-    if set(names) != set(TARGETS) or len(names) != len(TARGETS):
-        raise ValueError(f"Expected exactly one prediction for each endpoint: {TARGETS}")
-    if len(set(names)) != len(names):
-        raise ValueError("Duplicate endpoint predictions supplied.")
-    versions = {p.model_version for p in predictions}
-    if versions != {MODEL_VERSION}:
-        raise ValueError(f"Endpoint model versions are inconsistent: {sorted(versions)}")
-    return predictions
+from src.ml.risk.ensemble import (
+    RiskCopilotEngine,
+    save_assessment,
+)
 
 
-def assess_patient(
+def load_patient_history(
+    *,
+    input_path: Path,
     patient_id: str,
-    context: ClinicalContext,
-    predictions: Iterable[EndpointPrediction],
-) -> RiskAssessment:
-    predictions = validate_predictions(predictions)
-    assessments = [assess_endpoint(p) for p in predictions]
-    overall = determine_overall_risk(assessments)
-    review = determine_review_status(overall, assessments, context.data_quality_flags)
-    return RiskAssessment(
-        patient_id=patient_id,
-        cycle=context.cycle,
-        overall_risk_level=overall,
-        review_status=review,
-        endpoint_predictions=predictions,
-        uncertainty_summary={p.endpoint: p.uncertainty_state for p in predictions},
-        risk_signals=tuple(
-            f"{p.endpoint}: {a.status}"
-            for p, a in zip(predictions, assessments)
-        ),
-        data_quality_flags=context.data_quality_flags,
-        limitations=(
-            "Simulated clinical-trial data.",
-            "Research/demo only; not a clinical decision or prescribing instruction.",
-            "SHAP values are model attributions and not causal explanations.",
-        ),
-        model_version=MODEL_VERSION,
-        copilot_version=COPILOT_VERSION,
+    cycle: int,
+) -> pd.DataFrame:
+
+    if not input_path.exists():
+        raise FileNotFoundError(
+            input_path
+        )
+
+    df = pd.read_csv(
+        input_path
+    )
+
+    required = {
+        "USUBJID",
+        "CYCLE",
+    }
+
+    missing = (
+        required
+        - set(df.columns)
+    )
+
+    if missing:
+        raise ValueError(
+            f"Missing required columns: "
+            f"{sorted(missing)}"
+        )
+
+    patient = df.loc[
+        df["USUBJID"]
+        .astype(str)
+        == str(patient_id)
+    ].copy()
+
+    if patient.empty:
+        raise ValueError(
+            f"Patient not found: "
+            f"{patient_id}"
+        )
+
+    patient[
+        "CYCLE"
+    ] = pd.to_numeric(
+        patient["CYCLE"],
+        errors="raise",
+    ).astype(int)
+
+    history = patient.loc[
+        patient["CYCLE"]
+        <= int(cycle)
+    ].copy()
+
+    if history.empty:
+        raise ValueError(
+            f"No history available through "
+            f"cycle {cycle}."
+        )
+
+    if (
+        int(
+            history["CYCLE"].max()
+        )
+        != int(cycle)
+    ):
+        raise ValueError(
+            f"Requested cycle {cycle} "
+            "does not exist for this patient."
+        )
+
+    return (
+        history
+        .sort_values("CYCLE")
+        .reset_index(drop=True)
     )
 
 
-def risk_assessment_to_dict(assessment: RiskAssessment) -> dict:
-    return asdict(assessment)
+def run_risk_copilot(
+    *,
+    input_path: Path,
+    patient_id: str,
+    cycle: int,
+    include_shap: bool = False,
+    save: bool = True,
+):
+
+    history = load_patient_history(
+        input_path=input_path,
+        patient_id=patient_id,
+        cycle=cycle,
+    )
+
+    engine = RiskCopilotEngine()
+
+    result = engine.assess_history(
+        patient_history=history,
+        patient_id=patient_id,
+        include_shap=(
+            include_shap
+        ),
+    )
+
+    if save:
+
+        output_path = save_assessment(
+            result
+        )
+
+        result[
+            "saved_assessment"
+        ] = str(
+            output_path
+        )
+
+    return result
 
 
-def risk_assessment_to_json(assessment: RiskAssessment) -> str:
-    return json.dumps(risk_assessment_to_dict(assessment), indent=2, default=str)
+def parse_args():
+
+    parser = argparse.ArgumentParser(
+        description=(
+            "Run the frozen v1.3.0 "
+            "ADC toxicity Risk Copilot."
+        )
+    )
+
+    parser.add_argument(
+        "--input",
+        required=True,
+        type=Path,
+        help=(
+            "Observed longitudinal dataset "
+            "containing the patient history."
+        ),
+    )
+
+    parser.add_argument(
+        "--patient-id",
+        required=True,
+        help="USUBJID.",
+    )
+
+    parser.add_argument(
+        "--cycle",
+        required=True,
+        type=int,
+        help=(
+            "Current prediction cycle. "
+            "Only history through this cycle "
+            "is provided to the model."
+        ),
+    )
+
+    parser.add_argument(
+        "--shap",
+        action="store_true",
+        help=(
+            "Include patient-level SHAP "
+            "explanations."
+        ),
+    )
+
+    parser.add_argument(
+        "--no-save",
+        action="store_true",
+        help=(
+            "Do not save the assessment "
+            "under reports/risk_copilot."
+        ),
+    )
+
+    return parser.parse_args()
 
 
-__all__ = [
-    "RiskCopilotEngine",
-    "assess_patient",
-    "risk_assessment_to_dict",
-    "risk_assessment_to_json",
-    "COPILOT_VERSION",
-]
+def main():
 
+    args = parse_args()
+
+    result = run_risk_copilot(
+        input_path=args.input,
+        patient_id=args.patient_id,
+        cycle=args.cycle,
+        include_shap=args.shap,
+        save=not args.no_save,
+    )
+
+    print(
+        json.dumps(
+            result,
+            indent=2,
+            default=str,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()
 

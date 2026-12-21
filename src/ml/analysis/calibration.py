@@ -1,289 +1,274 @@
 from __future__ import annotations
 
-from pathlib import Path
+import json
 
 import joblib
-import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
 from sklearn.calibration import (
-    calibration_curve,
     CalibratedClassifierCV,
+    calibration_curve,
 )
-from sklearn.frozen import FrozenEstimator
+from sklearn.frozen import (
+    FrozenEstimator,
+)
 from sklearn.metrics import (
-    average_precision_score,
     brier_score_loss,
     log_loss,
-    roc_auc_score,
-)
-
-from src.ml.analysis._common import (
-    TARGETS,
-    MODEL_VERSION,
-    get_model_dir,
-    prepare_processed_dataset,
 )
 
 from src.utils.config import (
-    ML_DATA,
     REPORTS_DIR,
 )
 
+from src.utils.constants import (
+    PREDICTION_TARGET_COLUMNS,
+)
 
-CAL_ROOT = (
-    REPORTS_DIR
-    / "calibration"
+from src.ml.training.frozen_preparation import (
+    prepare_frozen_holdout,
 )
 
 
-def safe_auc(
+METHOD = "sigmoid"
+
+
+
+
+
+# ============================================================
+# PROBABILITY METRICS
+# ============================================================
+
+def probability_metrics(
     y,
-    p,
-):
-
-    if len(np.unique(y)) < 2:
-        return np.nan
-
-    return float(
-        roc_auc_score(
-            y,
-            p,
-        )
-    )
-
-
-def safe_pr_auc(
-    y,
-    p,
-):
-
-    if y.sum() == 0:
-        return np.nan
-
-    return float(
-        average_precision_score(
-            y,
-            p,
-        )
-    )
-
-
-def calibration_metrics(
-    y,
-    p,
-):
+    probability,
+) -> dict[str, float]:
 
     return {
-        "N": len(y),
-        "Events": int(y.sum()),
-        "Prevalence": float(y.mean()),
-        "Brier": float(
+        "brier": float(
             brier_score_loss(
                 y,
-                p,
+                probability,
             )
         ),
-        "Log_Loss": float(
+        "log_loss": float(
             log_loss(
                 y,
-                np.clip(
-                    p,
-                    1e-6,
-                    1 - 1e-6,
-                ),
+                probability,
                 labels=[0, 1],
             )
-        ),
-        "ROC_AUC": safe_auc(
-            y,
-            p,
-        ),
-        "PR_AUC": safe_pr_auc(
-            y,
-            p,
         ),
     }
 
 
-def expected_calibration_error(
-    y,
-    p,
-    n_bins=10,
+# ============================================================
+# SELECT FINAL CALIBRATION METHOD
+# ============================================================
+def choose_calibration_method(
+    model,
+    raw_probability,
+    sigmoid_calibrator,
+    sigmoid_probability,
+    before_metrics,
+    after_metrics,
 ):
+    """
+    Keep sigmoid only if it improves BOTH:
+        - Brier score
+        - log loss
 
-    bins = np.linspace(
-        0.0,
-        1.0,
-        n_bins + 1,
+    Otherwise retain the frozen XGBoost model and use
+    its raw probability directly.
+    """
+
+    sigmoid_improves = (
+        after_metrics["brier"]
+        <= before_metrics["brier"]
+        and
+        after_metrics["log_loss"]
+        <= before_metrics["log_loss"]
     )
 
-    bin_ids = np.digitize(
-        p,
-        bins[1:-1],
-        right=True,
-    )
+    if sigmoid_improves:
 
-    ece = 0.0
+        return {
+            "calibrator":
+                sigmoid_calibrator,
 
-    for b in range(
-        n_bins
-    ):
+            "method":
+                "sigmoid",
 
-        mask = (
-            bin_ids == b
-        )
+            "probability":
+                sigmoid_probability,
+        }
 
-        if not mask.any():
-            continue
+    return {
+        "calibrator":
+            model,
 
-        observed = (
-            y[mask].mean()
-        )
+        "method":
+            "identity_raw_probability",
 
-        predicted = (
-            p[mask].mean()
-        )
-
-        ece += (
-            mask.mean()
-            * abs(
-                observed
-                - predicted
-            )
-        )
-
-    return float(ece)
+        "probability":
+            raw_probability,
+    }
 
 
-def fit_final_calibrator(
-    target: str,
-):
 
-    data = prepare_processed_dataset(
-        "calibration_final.csv",
-        target,
-        "CALIBRATION",
-    )
+# ============================================================
+# CALIBRATE ONE TARGET
+# ============================================================
 
-    model = data["model"]
-    X_cal = data["X_processed"]
-    y_cal = (
-        data["y"]
-        .to_numpy()
-        .astype(int)
-    )
-
-    # --------------------------------------------------------
-    # IMPORTANT:
-    #
-    # model is already frozen from TRAIN.
-    # FrozenEstimator prevents refitting it.
-    # --------------------------------------------------------
-
-    calibrator = (
-        CalibratedClassifierCV(
-            estimator=FrozenEstimator(
-                model
-            ),
-            method="sigmoid",
-        )
-    )
-
-    calibrator.fit(
-        X_cal,
-        y_cal,
-    )
-
-    return (
-        calibrator,
-        data,
-    )
-
-
-def run_calibration(
+def calibrate_target(
     target: str,
 ):
 
     print()
     print("=" * 80)
     print(
-        f"CALIBRATION | {target}"
+        f"PROBABILITY CALIBRATION | "
+        f"{target}"
     )
     print("=" * 80)
 
-    calibrator, cal_data = (
-        fit_final_calibrator(
-            target
-        )
+    # --------------------------------------------------------
+    # Load frozen TRAIN-fitted model package
+    # and prepare CAL using frozen TRAIN transformations.
+    # --------------------------------------------------------
+
+    data = prepare_frozen_holdout(
+        target=target,
+        filename=(
+            "calibration_observed.csv"
+        ),
+        dataset_name="CALIBRATION",
     )
 
-    y_cal = (
-        cal_data["y"]
-        .to_numpy()
-        .astype(int)
+    X = data["X_processed"]
+    y = data["y"]
+
+    package = data["package"]
+
+    model = package["model"]
+
+    model_dir = (
+        package["model_dir"]
     )
+
+    # --------------------------------------------------------
+    # Raw base-model probabilities
+    # --------------------------------------------------------
 
     raw_probability = (
-        cal_data["model"]
-        .predict_proba(
-            cal_data["X_processed"]
-        )[:, 1]
+        model
+        .predict_proba(X)[:, 1]
     )
 
-    calibrated_probability = (
-        calibrator
-        .predict_proba(
-            cal_data["X_processed"]
-        )[:, 1]
-    )
-
-    # --------------------------------------------------------
-    # Calibration-set diagnostics
-    #
-    # These are descriptive, not the final unbiased estimate.
-    # --------------------------------------------------------
-
-    raw_metrics = calibration_metrics(
-        y_cal,
-        raw_probability,
-    )
-
-    calibrated_metrics = (
-        calibration_metrics(
-            y_cal,
-            calibrated_probability,
-        )
-    )
-
-    raw_metrics["ECE"] = (
-        expected_calibration_error(
-            y_cal,
+    before_metrics = (
+        probability_metrics(
+            y,
             raw_probability,
         )
     )
 
-    calibrated_metrics["ECE"] = (
-        expected_calibration_error(
-            y_cal,
-            calibrated_probability,
+    # --------------------------------------------------------
+    # Fit sigmoid / Platt calibration
+    #
+    # FrozenEstimator prevents refitting the XGBoost model.
+    # Only the calibration layer learns from CAL.
+    # --------------------------------------------------------
+
+    sigmoid_calibrator = (
+        CalibratedClassifierCV(
+            estimator=(
+                FrozenEstimator(
+                    model
+                )
+            ),
+            method=METHOD,
         )
     )
 
-    summary = pd.DataFrame([
-        {
-            "Stage": "Before",
-            **raw_metrics,
-        },
-        {
-            "Stage": "After",
-            **calibrated_metrics,
-        },
-    ])
+    sigmoid_calibrator.fit(
+        X,
+        y,
+    )
+
+    sigmoid_probability = (
+        sigmoid_calibrator
+        .predict_proba(X)[:, 1]
+    )
+
+    after_metrics = (
+        probability_metrics(
+            y,
+            sigmoid_probability,
+        )
+    )
+
+    # --------------------------------------------------------
+    # Choose final probability layer
+    # --------------------------------------------------------
+
+    selected = (
+        choose_calibration_method(
+            model=model,
+            raw_probability=(
+                raw_probability
+            ),
+            sigmoid_calibrator=(
+                sigmoid_calibrator
+            ),
+            sigmoid_probability=(
+                sigmoid_probability
+            ),
+            before_metrics=(
+                before_metrics
+            ),
+            after_metrics=(
+                after_metrics
+            ),
+        )
+    )
+
+    final_calibrator = (
+        selected["calibrator"]
+    )
+
+    final_method = (
+        selected["method"]
+    )
+
+    final_probability = (
+        selected["probability"]
+    )
+
+    final_metrics = (
+        probability_metrics(
+            y,
+            final_probability,
+        )
+    )
+
+    # --------------------------------------------------------
+    # Save selected calibrator
+    # --------------------------------------------------------
+
+    joblib.dump(
+        final_calibrator,
+        model_dir
+        / "calibrator.joblib",
+    )
+
+    # --------------------------------------------------------
+    # Report directory
+    # --------------------------------------------------------
 
     output_dir = (
-        CAL_ROOT / target
+        REPORTS_DIR
+        / "calibration"
+        / target
     )
 
     output_dir.mkdir(
@@ -291,24 +276,35 @@ def run_calibration(
         exist_ok=True,
     )
 
-    summary.to_csv(
-        output_dir
-        / "calibration_summary.csv",
-        index=False,
-    )
+    # --------------------------------------------------------
+    # Save CAL predictions
+    # --------------------------------------------------------
 
     pd.DataFrame({
-        "USUBJID": cal_data["df"][
-            "USUBJID"
-        ].to_numpy(),
-        "CYCLE": cal_data["df"][
-            "CYCLE"
-        ].to_numpy(),
-        "Y_TRUE": y_cal,
-        "RAW_PROBABILITY": raw_probability,
-        "CALIBRATED_PROBABILITY": (
-            calibrated_probability
-        ),
+        "USUBJID":
+            data["df"][
+                "USUBJID"
+            ].to_numpy(),
+
+        "CYCLE":
+            data["df"][
+                "CYCLE"
+            ].to_numpy(),
+
+        "Y_TRUE":
+            y,
+
+        "RAW_PROBABILITY":
+            raw_probability,
+
+        "SIGMOID_PROBABILITY":
+            sigmoid_probability,
+
+        "FINAL_PROBABILITY":
+            final_probability,
+
+        "SELECTED_METHOD":
+            final_method,
     }).to_csv(
         output_dir
         / "calibration_predictions.csv",
@@ -316,110 +312,206 @@ def run_calibration(
     )
 
     # --------------------------------------------------------
-    # Reliability diagram
+    # Calibration curve for the SELECTED final probability
     # --------------------------------------------------------
 
-    frac_raw, mean_raw = (
+    prob_true, prob_pred = (
         calibration_curve(
-            y_cal,
-            raw_probability,
+            y,
+            final_probability,
             n_bins=10,
             strategy="quantile",
         )
     )
 
-    frac_cal, mean_cal = (
-        calibration_curve(
-            y_cal,
-            calibrated_probability,
-            n_bins=10,
-            strategy="quantile",
-        )
-    )
+    pd.DataFrame({
+        "MEAN_PREDICTED_PROBABILITY":
+            prob_pred,
 
-    plt.figure(
-        figsize=(8, 6)
-    )
-
-    plt.plot(
-        mean_raw,
-        frac_raw,
-        marker="o",
-        label="Before",
-    )
-
-    plt.plot(
-        mean_cal,
-        frac_cal,
-        marker="o",
-        label="After sigmoid calibration",
-    )
-
-    plt.plot(
-        [0, 1],
-        [0, 1],
-        linestyle="--",
-        label="Perfect calibration",
-    )
-
-    plt.xlabel(
-        "Mean predicted probability"
-    )
-
-    plt.ylabel(
-        "Observed event rate"
-    )
-
-    plt.title(
-        f"Calibration | {target}"
-    )
-
-    plt.legend()
-
-    plt.tight_layout()
-
-    plt.savefig(
+        "OBSERVED_EVENT_RATE":
+            prob_true,
+    }).to_csv(
         output_dir
-        / "calibration_curve.png",
-        dpi=300,
-        bbox_inches="tight",
+        / "calibration_curve.csv",
+        index=False,
     )
-
-    plt.close()
 
     # --------------------------------------------------------
-    # Save calibrator beside final model
+    # Metrics / decision report
     # --------------------------------------------------------
 
-    model_dir = get_model_dir(
-        target
-    )
+    metrics = {
+        "target":
+            target,
 
-    joblib.dump(
-        calibrator,
-        model_dir
-        / "calibrator.joblib",
-    )
+        "candidate_method":
+            METHOD,
 
-    print(
-        f"Saved calibrator -> "
-        f"{model_dir / 'calibrator.joblib'}"
-    )
+        "selected_method":
+            final_method,
 
-    print(
-        summary.to_string(
-            index=False
+        "rows":
+            int(len(y)),
+
+        "patients":
+            int(
+                data["df"][
+                    "USUBJID"
+                ].nunique()
+            ),
+
+        "positive_rows":
+            int(y.sum()),
+
+        "raw_probability_metrics":
+            before_metrics,
+
+        "sigmoid_probability_metrics":
+            after_metrics,
+
+        "final_probability_metrics":
+            final_metrics,
+
+        "selection_rule": (
+            "Use sigmoid only when both "
+            "Brier score and log loss are "
+            "not worse than raw XGBoost "
+            "probabilities on CAL."
+        ),
+
+        "test_used":
+            False,
+    }
+
+    with open(
+        output_dir
+        / "calibration_metrics.json",
+        "w",
+        encoding="utf-8",
+    ) as file:
+
+        json.dump(
+            metrics,
+            file,
+            indent=2,
         )
+
+    # --------------------------------------------------------
+    # Update model metadata
+    # --------------------------------------------------------
+
+    metadata_path = (
+        model_dir
+        / "metadata.json"
     )
 
-    return calibrator
+    with open(
+        metadata_path,
+        "r",
+        encoding="utf-8",
+    ) as file:
 
+        metadata = json.load(
+            file
+        )
+
+    metadata[
+        "calibration"
+    ] = {
+        "candidate_method":
+            METHOD,
+
+        "selected_method":
+            final_method,
+
+        "dataset":
+            "calibration_observed.csv",
+
+        "artifact":
+            "calibrator.joblib",
+
+        "raw_probability_metrics":
+            before_metrics,
+
+        "sigmoid_probability_metrics":
+            after_metrics,
+
+        "final_probability_metrics":
+            final_metrics,
+
+        "selection_rule": (
+            "Sigmoid retained only if both "
+            "Brier score and log loss improve "
+            "or remain equal on CAL."
+        ),
+
+        "test_used":
+            False,
+    }
+
+    with open(
+        metadata_path,
+        "w",
+        encoding="utf-8",
+    ) as file:
+
+        json.dump(
+            metadata,
+            file,
+            indent=2,
+        )
+
+    # --------------------------------------------------------
+    # Console summary
+    # --------------------------------------------------------
+
+    print(
+        f"Raw Brier       : "
+        f"{before_metrics['brier']:.6f}"
+    )
+
+    print(
+        f"Sigmoid Brier   : "
+        f"{after_metrics['brier']:.6f}"
+    )
+
+    print(
+        f"Raw Log Loss    : "
+        f"{before_metrics['log_loss']:.6f}"
+    )
+
+    print(
+        f"Sigmoid Log Loss: "
+        f"{after_metrics['log_loss']:.6f}"
+    )
+
+    print(
+        f"Selected method : "
+        f"{final_method}"
+    )
+
+    print(
+        f"Final Brier     : "
+        f"{final_metrics['brier']:.6f}"
+    )
+
+    print(
+        f"Final Log Loss  : "
+        f"{final_metrics['log_loss']:.6f}"
+    )
+
+
+# ============================================================
+# MAIN
+# ============================================================
 
 def main():
 
-    for target in TARGETS:
+    for target in (
+        PREDICTION_TARGET_COLUMNS
+    ):
 
-        run_calibration(
+        calibrate_target(
             target
         )
 

@@ -1,0 +1,11 @@
+{
+  "target": "NEXT_ANC_G3",
+  "method": "SplitConformalClassifier",
+  "conformity_score": "lac",
+  "confidence_level": 0.9,
+  "base_probability_source": "raw_xgboost",
+  "calibration_dataset": "calibration_observed.csv",
+  "base_model_refitted": false,
+  "test_used": false,
+  "longitudinal_note": "Prediction rows are repeated within patient. Standard row-level exchangeability is an approximation; coverage should be interpreted with this limitation."
+}

@@ -1,0 +1,42 @@
+{
+  "model_version": "v1.3.0",
+  "target": "NEXT_PLT_G3",
+  "rows": 2308,
+  "patients": 150,
+  "positive_rows": 56,
+  "prevalence": 0.024263431542461005,
+  "raw": {
+    "pr_auc": 0.9851294562622236,
+    "roc_auc": 0.9995480208069019,
+    "brier": 0.002918235957622528,
+    "log_loss": 0.009553552605211735
+  },
+  "calibrated": {
+    "pr_auc": 0.9851294562622236,
+    "roc_auc": 0.9995480208069019,
+    "brier": 0.0030976406457875446,
+    "log_loss": 0.015191684248663451
+  },
+  "threshold": {
+    "value": 0.8420212390702042,
+    "precision": 1.0,
+    "recall": 0.8571428571428571,
+    "specificity": 1.0,
+    "f1": 0.9230769230769231,
+    "balanced_accuracy": 0.9285714285714286,
+    "mcc": 0.9241800274488038,
+    "tn": 2252,
+    "fp": 0,
+    "fn": 8,
+    "tp": 48
+  },
+  "conformal": {
+    "target_coverage": 0.9,
+    "empirical_coverage": 0.860051993067591,
+    "coverage_error": -0.039948006932409075,
+    "mean_set_size": 0.860051993067591,
+    "empty_set_rate": 0.13994800693240902,
+    "singleton_rate": 0.860051993067591,
+    "ambiguous_rate": 0.0
+  }
+}

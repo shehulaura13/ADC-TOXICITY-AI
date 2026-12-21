@@ -1,0 +1,31 @@
+name: ADC research validation
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-lock.txt pytest==9.2.0 httpx==0.28.1
+      - run: python -m src.ml.validation.release_manifest
+      - run: python -m src.ml.validation.data_integrity
+      - run: python -m pytest -q tests src/ml/fda/test_label_engine.py
+      - run: docker build -t adc-risk-copilot:local .
+      - name: Container smoke test
+        run: |
+          docker run -d --name adc-smoke -p 8000:8000 adc-risk-copilot:local
+          trap 'docker logs adc-smoke; docker rm -f adc-smoke' EXIT
+          curl --retry 30 --retry-all-errors --retry-delay 2 --fail http://localhost:8000/health
+          curl --fail -H 'Content-Type: application/json' --data-binary @tests/fixtures/patient_history.json http://localhost:8000/predict > /tmp/prediction.json
+          python -c 'import json; x=json.load(open("/tmp/prediction.json")); assert len(x["endpoint_predictions"]) == 4 and x["clinical_action_taken"] is False'
+
+
+
+
+
+

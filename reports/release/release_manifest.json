@@ -1,0 +1,188 @@
+{
+  "model_version": "v1.3.0",
+  "generated_at_utc": "2026-12-13T18:47:51.189631+00:00",
+  "git_commit": "62afdc03f6088d1a834d7d07ad926e60dbf1998a",
+  "git_dirty": true,
+  "artifacts": [
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\calibrator.joblib",
+      "sha256": "0eefc76070376ad15d1e272f1bd2cb4edc6ce7b8d43c28c8a6c82f7ba36c8d8a",
+      "bytes": 400835
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\clinical_imputation.json",
+      "sha256": "2b07a345cc5ff3a895881acc940543efd447ccd89bd562eb331dfe918b0af526",
+      "bytes": 242
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\conformal.joblib",
+      "sha256": "f3c6dc615c5399c187bf81ac6c78b024dc8431b0ae5d189dc3755470b26319a5",
+      "bytes": 428834
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\metadata.json",
+      "sha256": "d07314a6030670aa495cccf50a97d1847ea96f2f0261672018c021bd634ba082",
+      "bytes": 3200
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\model.joblib",
+      "sha256": "b57d73fbd1bbfe8b17f06feb6038632a04b55198bd97cc62d6cef1f3a970e745",
+      "bytes": 400037
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\preprocessor.joblib",
+      "sha256": "6cf2363bf01c03cf03e7c294cbb067e74da7171777aa6c9d3acf6e39606ddcd9",
+      "bytes": 7462
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\processed_feature_names.csv",
+      "sha256": "6e17a877704faf4972c89673523d75f2f088813e6cff47373fd3e5a758073cf1",
+      "bytes": 1806
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\source_feature_names.csv",
+      "sha256": "5c1e59ac71a4237f60f6e4c1b09bab34e68fa66e1c65a1351debe772ead07bbe",
+      "bytes": 769
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANY_G3\\xgboost\\threshold.joblib",
+      "sha256": "649d18431515ba8a7a93a47ef43b25651aa5162413af272fd1c580f18ab1b8f3",
+      "bytes": 21
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\calibrator.joblib",
+      "sha256": "8b0470423e4b1582af1c0c65f527395111ff0754a38160cbcc3994cbb52e4b6b",
+      "bytes": 495946
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\clinical_imputation.json",
+      "sha256": "2b07a345cc5ff3a895881acc940543efd447ccd89bd562eb331dfe918b0af526",
+      "bytes": 242
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\conformal.joblib",
+      "sha256": "95ebbccd6768b1b0c8f9c7334d308f2c76621ae796b4dfaab8cc19d08d3af679",
+      "bytes": 524738
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\metadata.json",
+      "sha256": "2574a58fc08b97d06f7504160cdeb83e943663b326dfc9f1a65843c3e5f83e44",
+      "bytes": 3172
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\model.joblib",
+      "sha256": "8b0470423e4b1582af1c0c65f527395111ff0754a38160cbcc3994cbb52e4b6b",
+      "bytes": 495946
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\preprocessor.joblib",
+      "sha256": "6cf2363bf01c03cf03e7c294cbb067e74da7171777aa6c9d3acf6e39606ddcd9",
+      "bytes": 7462
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\processed_feature_names.csv",
+      "sha256": "6e17a877704faf4972c89673523d75f2f088813e6cff47373fd3e5a758073cf1",
+      "bytes": 1806
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\source_feature_names.csv",
+      "sha256": "5c1e59ac71a4237f60f6e4c1b09bab34e68fa66e1c65a1351debe772ead07bbe",
+      "bytes": 769
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_ANC_G3\\xgboost\\threshold.joblib",
+      "sha256": "d3ea637c0e4cc225745689f182e251dae0134f7e258bb3f2350312c4bb73d263",
+      "bytes": 21
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\calibrator.joblib",
+      "sha256": "3cfe12b30c8b50b03a15fbd8587d427d75e9659701b0affbaa684bb3df175563",
+      "bytes": 408195
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\clinical_imputation.json",
+      "sha256": "2b07a345cc5ff3a895881acc940543efd447ccd89bd562eb331dfe918b0af526",
+      "bytes": 242
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\conformal.joblib",
+      "sha256": "c100ca4226cd2670bb1dc66b9d973e87c53cb6032c7be7a79cd79793e2e50186",
+      "bytes": 436178
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\metadata.json",
+      "sha256": "fb8a723a16f175d6ac01c1d53badaeae78540b13cc57aa345bf32228140ac9c4",
+      "bytes": 3189
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\model.joblib",
+      "sha256": "ec0361598f1fe7fa77d64e9add3a4f9c8bf5d5ec9317da1a9597e1ce0498a4db",
+      "bytes": 407392
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\preprocessor.joblib",
+      "sha256": "6cf2363bf01c03cf03e7c294cbb067e74da7171777aa6c9d3acf6e39606ddcd9",
+      "bytes": 7462
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\processed_feature_names.csv",
+      "sha256": "6e17a877704faf4972c89673523d75f2f088813e6cff47373fd3e5a758073cf1",
+      "bytes": 1806
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\source_feature_names.csv",
+      "sha256": "5c1e59ac71a4237f60f6e4c1b09bab34e68fa66e1c65a1351debe772ead07bbe",
+      "bytes": 769
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_PLT_G3\\xgboost\\threshold.joblib",
+      "sha256": "7f1ab1931b3901921ee2e2eb1e835af05a423a402d2d10ddef311130363504e6",
+      "bytes": 21
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\calibrator.joblib",
+      "sha256": "41be080ea42c409d6034619eb05a68ad161658f58da7a8803ec7e55e64d7336d",
+      "bytes": 588211
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\clinical_imputation.json",
+      "sha256": "2b07a345cc5ff3a895881acc940543efd447ccd89bd562eb331dfe918b0af526",
+      "bytes": 242
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\conformal.joblib",
+      "sha256": "4a635a157601d63a78e4ca92299a82524d54434271fcf96a5e9bfb028122e483",
+      "bytes": 616194
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\metadata.json",
+      "sha256": "bb08ebd8e376d4d8f45da487d723d8907c6b4539f37ac29bc35087468c14b455",
+      "bytes": 3197
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\model.joblib",
+      "sha256": "7071c4e0ca638892109d7ea7503cdcfe8f4780b1abee617a5fb8e558efda384b",
+      "bytes": 587410
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\preprocessor.joblib",
+      "sha256": "6cf2363bf01c03cf03e7c294cbb067e74da7171777aa6c9d3acf6e39606ddcd9",
+      "bytes": 7462
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\processed_feature_names.csv",
+      "sha256": "6e17a877704faf4972c89673523d75f2f088813e6cff47373fd3e5a758073cf1",
+      "bytes": 1806
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\source_feature_names.csv",
+      "sha256": "5c1e59ac71a4237f60f6e4c1b09bab34e68fa66e1c65a1351debe772ead07bbe",
+      "bytes": 769
+    },
+    {
+      "path": "models\\v1.3.0\\NEXT_LIVER_G3\\xgboost\\threshold.joblib",
+      "sha256": "c8291a55d18d79cd4f575487b80a1c9b7e9470f274da00675b7a2f8a57102ec5",
+      "bytes": 21
+    }
+  ]
+}

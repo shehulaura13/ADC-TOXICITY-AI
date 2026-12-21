@@ -1,0 +1,22 @@
+{
+  "target": "NEXT_ANY_G3",
+  "candidate_method": "sigmoid",
+  "selected_method": "sigmoid",
+  "rows": 2284,
+  "patients": 150,
+  "positive_rows": 71,
+  "raw_probability_metrics": {
+    "brier": 0.006813374813646078,
+    "log_loss": 0.02418600767850876
+  },
+  "sigmoid_probability_metrics": {
+    "brier": 0.0038744385869691404,
+    "log_loss": 0.014171898991257443
+  },
+  "final_probability_metrics": {
+    "brier": 0.0038744385869691404,
+    "log_loss": 0.014171898991257443
+  },
+  "selection_rule": "Use sigmoid only when both Brier score and log loss are not worse than raw XGBoost probabilities on CAL.",
+  "test_used": false
+}

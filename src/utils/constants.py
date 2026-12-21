@@ -1,36 +1,4 @@
 # ============================================================
-# CLINICAL VARIABLES
-# ============================================================
-
-LAB_COLUMNS = [
-    "ALT",
-    "AST",
-    "ALB",
-    "ALP",
-    "BILI",
-    "ANC",
-    "PLAT",
-]
-
-
-LONGITUDINAL_LABS = [
-    "ALT",
-    "AST",
-    "ALB",
-    "ALP",
-    "BILI",
-    "ANC",
-    "PLAT",
-    "LVEF",
-]
-
-
-BASELINE_CATEGORICAL_COLUMNS = [
-    "ECOG",
-]
-
-
-# ============================================================
 # TOXICITY MAPPING
 # ============================================================
 
@@ -68,29 +36,9 @@ MISSINGNESS_CONFIG = {
 
 
 # ============================================================
-# REFERENCE VALUES
-# ============================================================
-
-ALT_ULN = 40.0
-AST_ULN = 40.0
-ALP_ULN = 120.0
-BILI_ULN = 1.2
-
-STANDARD_DOSE = 3.6
-
-
-# ============================================================
 # TOXICITY OUTCOMES
 # ============================================================
 
-TOXICITY_COLUMNS = [
-    "ANY_G3",
-    "ANC_G3",
-    "PLT_G3",
-    "LIVER_G3",
-    "CARDIAC_G3",
-    "OTHER_G3",
-]
 
 
 CURRENT_TOXICITY_COLUMNS = [
@@ -117,25 +65,15 @@ CURRENT_TO_NEXT_TARGET = dict(
 )
 
 
+
 # ============================================================
-# FEATURE ENGINEERING
+# CLINICAL VARIABLES
 # ============================================================
 
-PREVIOUS_COLUMNS = [
-    "ALT",
-    "AST",
-    "ALB",
-    "ALP",
-    "BILI",
-    "ANC",
-    "PLAT",
-    "LVEF",
-    "EXDOSE",
-    "CUM_DOSE",
-]
 
 
-CHANGE_FEATURES = [
+
+LONGITUDINAL_LABS = [
     "ALT",
     "AST",
     "ALB",
@@ -147,13 +85,23 @@ CHANGE_FEATURES = [
 ]
 
 
-TIME_SINCE_COLUMNS = {
-    "TIME_SINCE_ANY_G3": "EVER_HAD_ANY_G3",
-    "TIME_SINCE_ANC_G3": "EVER_HAD_ANC_G3",
-    "TIME_SINCE_PLT_G3": "EVER_HAD_PLT_G3",
-    "TIME_SINCE_LIVER_G3": "EVER_HAD_LIVER_G3",
-}
+BASELINE_CATEGORICAL_COLUMNS = [
+    "ECOG",
+]
 
+
+
+
+# ============================================================
+# REFERENCE VALUES
+# ============================================================
+
+ALT_ULN = 40.0
+AST_ULN = 40.0
+ALP_ULN = 120.0
+BILI_ULN = 1.2
+
+STANDARD_DOSE = 3.6
 
 TIME_SINCE_NEVER_VALUE = 9999
 

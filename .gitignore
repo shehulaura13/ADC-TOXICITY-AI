@@ -1,44 +1,16 @@
-# Python virtual environment
-.venv/
-venv/
-
-# Python cache
 __pycache__/
-.pytest_cache/
 *.py[cod]
-*.pyo
-
-# Environment / secrets
+.pytest_cache/
+.venv/
 .env
-.env.*
-!.env.example
-
-# Jupyter temporary files
-.ipynb_checkpoints/
-
-# Local data and generated datasets
-data/
-SIMULATED_DATASET/
-
-# Trained model artifacts
-models/
-
-#mlflow
-mlflow.db
+*.log
+logs/
+mlflow.db*
 mlruns/
-
-# Generated reports / outputs
-reports/
-
-# OS files
+mlartifacts/
 .DS_Store
-Thumbs.db
 
-# IDE / editor files
-.vscode/
 
-#zip
-.zip
 
 
 

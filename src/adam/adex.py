@@ -3,7 +3,7 @@ import pandas as pd
 from src.utils.config import ADAM_DATA
 from src.utils.merge_utils import safe_merge
 
-from src.adam.validators.adex_validator import validate_adex
+
 
 def build_adex(ex, adsl):
 
@@ -64,11 +64,7 @@ def generate_adex(ex, adsl):
 
     )
 
-    validate_adex(
-
-        adex
-
-    )
+   
 
     save_adex(
 

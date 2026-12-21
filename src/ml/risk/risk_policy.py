@@ -2,61 +2,197 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.ml.risk.types import EndpointPrediction, EndpointRiskStatus, OverallRiskLevel, ReviewStatus
+from src.ml.risk.types import (
+    EndpointPrediction,
+    EndpointRiskStatus,
+    OverallRiskLevel,
+    ReviewStatus,
+)
 
 
 @dataclass(frozen=True)
 class EndpointAssessment:
+
     endpoint: str
     status: EndpointRiskStatus
     rationale: str
 
 
-def assess_endpoint(prediction: EndpointPrediction) -> EndpointAssessment:
-    state = prediction.uncertainty_state
-    if state == "INVALID":
-        return EndpointAssessment(prediction.endpoint, "UNAVAILABLE", "Conformal artifact returned an invalid prediction set.")
+def assess_endpoint(
+    prediction: EndpointPrediction,
+) -> EndpointAssessment:
+
+    state = (
+        prediction.uncertainty_state
+    )
+
+    # --------------------------------------------------------
+    # Empty conformal set
+    # --------------------------------------------------------
+
+    if state == "EMPTY_SET":
+
+        return EndpointAssessment(
+            endpoint=prediction.endpoint,
+            status="UNAVAILABLE",
+            rationale=(
+                "The conformal procedure returned an empty "
+                "prediction set at the configured coverage "
+                "level. Human review is required."
+            ),
+        )
+
+    # --------------------------------------------------------
+    # Ambiguous conformal set
+    # --------------------------------------------------------
+
     if state == "AMBIGUOUS":
-        return EndpointAssessment(prediction.endpoint, "UNCERTAIN", "Both classes remain in the conformal prediction set at the configured confidence level.")
 
-    expected = (1,) if state == "CERTAIN_POSITIVE" else (0,)
-    if tuple(prediction.conformal_set) != expected:
-        return EndpointAssessment(prediction.endpoint, "UNAVAILABLE", "Conformal state and prediction set are internally inconsistent.")
+        return EndpointAssessment(
+            endpoint=prediction.endpoint,
+            status="UNCERTAIN",
+            rationale=(
+                "Both classes remain in the conformal "
+                "prediction set."
+            ),
+        )
 
-    if state == "CERTAIN_POSITIVE" and prediction.predicted_class == 1:
-        return EndpointAssessment(prediction.endpoint, "POSITIVE", "Calibrated probability meets the frozen endpoint threshold and conformal prediction is singleton-positive.")
-    if state == "CERTAIN_NEGATIVE" and prediction.predicted_class == 0:
-        return EndpointAssessment(prediction.endpoint, "NEGATIVE", "Calibrated probability is below the frozen endpoint threshold and conformal prediction is singleton-negative.")
+    # --------------------------------------------------------
+    # Singleton positive
+    # --------------------------------------------------------
 
-    return EndpointAssessment(prediction.endpoint, "UNAVAILABLE", "Calibrated threshold classification and conformal state disagree.")
+    if state == "CERTAIN_POSITIVE":
+
+        if (
+            tuple(
+                prediction.conformal_set
+            )
+            != (1,)
+        ):
+
+            return EndpointAssessment(
+                endpoint=prediction.endpoint,
+                status="UNAVAILABLE",
+                rationale=(
+                    "Conformal state and prediction set "
+                    "are internally inconsistent."
+                ),
+            )
+
+        if prediction.predicted_class == 1:
+
+            return EndpointAssessment(
+                endpoint=prediction.endpoint,
+                status="POSITIVE",
+                rationale=(
+                    "Final probability exceeds the frozen "
+                    "endpoint threshold and conformal output "
+                    "is singleton-positive."
+                ),
+            )
+
+        return EndpointAssessment(
+            endpoint=prediction.endpoint,
+            status="UNAVAILABLE",
+            rationale=(
+                "Threshold classification and conformal "
+                "prediction disagree."
+            ),
+        )
+
+    # --------------------------------------------------------
+    # Singleton negative
+    # --------------------------------------------------------
+
+    if state == "CERTAIN_NEGATIVE":
+
+        if (
+            tuple(
+                prediction.conformal_set
+            )
+            != (0,)
+        ):
+
+            return EndpointAssessment(
+                endpoint=prediction.endpoint,
+                status="UNAVAILABLE",
+                rationale=(
+                    "Conformal state and prediction set "
+                    "are internally inconsistent."
+                ),
+            )
+
+        if prediction.predicted_class == 0:
+
+            return EndpointAssessment(
+                endpoint=prediction.endpoint,
+                status="NEGATIVE",
+                rationale=(
+                    "Final probability is below the frozen "
+                    "endpoint threshold and conformal output "
+                    "is singleton-negative."
+                ),
+            )
+
+        return EndpointAssessment(
+            endpoint=prediction.endpoint,
+            status="UNAVAILABLE",
+            rationale=(
+                "Threshold classification and conformal "
+                "prediction disagree."
+            ),
+        )
+
+    raise ValueError(
+        f"Unsupported uncertainty state: {state}"
+    )
 
 
-def determine_overall_risk(assessments: list[EndpointAssessment]) -> OverallRiskLevel:
+def determine_overall_risk(
+    assessments: list[EndpointAssessment],
+) -> OverallRiskLevel:
+
     if not assessments:
         return "UNAVAILABLE"
-    statuses = {a.status for a in assessments}
+
+    statuses = {
+        assessment.status
+        for assessment
+        in assessments
+    }
+
     if "UNAVAILABLE" in statuses:
         return "UNAVAILABLE"
+
     if "POSITIVE" in statuses:
         return "HIGH"
+
     if "UNCERTAIN" in statuses:
         return "UNCERTAIN"
+
     return "LOW"
 
 
 def determine_review_status(
     overall_risk: OverallRiskLevel,
-    endpoint_assessments: list[EndpointAssessment],
+    endpoint_assessments: list[
+        EndpointAssessment
+    ],
     data_quality_flags: tuple[str, ...],
 ) -> ReviewStatus:
+
     if overall_risk == "UNAVAILABLE":
         return "INSUFFICIENT_INFORMATION"
+
     if overall_risk == "HIGH":
         return "REVIEW_REQUIRED"
+
     if overall_risk == "UNCERTAIN":
         return "REVIEW_RECOMMENDED"
+
     if data_quality_flags:
         return "REVIEW_RECOMMENDED"
+
     return "ROUTINE_REVIEW"
 
 

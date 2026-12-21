@@ -1,355 +1,74 @@
 from __future__ import annotations
 
-import argparse
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import shap
 
 from src.utils.config import (
-    ML_DATA,
+    MODEL_VERSION,
     REPORTS_DIR,
-    MODEL_VERSION
 )
 
-from src.ml.training.population import (
-    get_modeling_population,
-)
-
-from src.ml.training.preprocessing import (
-    split_features_target,
-    prepare_clinical_features,
-)
+if TYPE_CHECKING:
+    from src.ml.risk.ensemble import (
+        FrozenEndpointRunner,
+    )
 
 
-# =============================================================================
-# CONFIGURATION
-# =============================================================================
-
-
-
-TARGETS = [
-    "NEXT_ANY_G3",
-    "NEXT_ANC_G3",
-    "NEXT_PLT_G3",
-    "NEXT_LIVER_G3",
-]
-
-MODEL_ROOT = (
-    Path("models")
-    / MODEL_VERSION
-)
-
-TEST_DATASET = (
-    ML_DATA
-    / "test_final.csv"
-)
-
-OUTPUT_ROOT = (
-    REPORTS_DIR
-    / "patient_shap"
-)
-
-RANDOM_STATE = 42
-
-# Number of TRAIN rows used as SHAP background.
-BACKGROUND_SIZE = 100
-
-# Number of features retained in the patient-facing explanation.
 TOP_K = 10
 
 
-# =============================================================================
-# HELPERS
-# =============================================================================
+def clean_feature_name(
+    name: str,
+) -> str:
+    """
+    Remove ColumnTransformer prefixes for readability.
+    """
 
-def get_model_dir(
-    target: str,
-) -> Path:
+    if "__" in name:
+        return name.split("__", 1)[1]
 
-    return (
-        MODEL_ROOT
-        / target
-        / "xgboost"
-    )
+    return name
 
 
-def load_required_artifact(
-    path: Path,
-):
+def to_dense(
+    X,
+) -> np.ndarray:
 
-    if not path.exists():
+    if hasattr(X, "toarray"):
+        return X.toarray()
 
-        raise FileNotFoundError(
-            f"Required artifact not found:\n{path}"
-        )
-
-    return joblib.load(path)
+    return np.asarray(X)
 
 
-def load_test_dataset() -> pd.DataFrame:
-
-    if not TEST_DATASET.exists():
-
-        raise FileNotFoundError(
-            f"TEST dataset not found:\n"
-            f"{TEST_DATASET}"
-        )
-
-    df = pd.read_csv(
-        TEST_DATASET
-    )
-
-    if df.empty:
-
-        raise ValueError(
-            "TEST dataset is empty."
-        )
-
-    return df
-
-
-# =============================================================================
-# PATIENT/CYCLE SELECTION
-# =============================================================================
-
-def get_patient_cycle(
-    test_df: pd.DataFrame,
-    patient_id: str,
-    cycle: int,
-):
-
-    if "USUBJID" not in test_df.columns:
-
-        raise ValueError(
-            "TEST dataset does not contain USUBJID."
-        )
-
-    if "CYCLE" not in test_df.columns:
-
-        raise ValueError(
-            "TEST dataset does not contain CYCLE."
-        )
-
-    matches = test_df.loc[
-        (
-            test_df["USUBJID"].astype(str)
-            == str(patient_id)
-        )
-        &
-        (
-            pd.to_numeric(
-                test_df["CYCLE"],
-                errors="raise",
-            )
-            == int(cycle)
-        )
-    ].copy()
-
-    if matches.empty:
-
-        available_cycles = (
-            test_df.loc[
-                test_df["USUBJID"].astype(str)
-                == str(patient_id),
-                "CYCLE",
-            ]
-            .dropna()
-            .astype(int)
-            .tolist()
-        )
-
-        raise ValueError(
-            f"No patient-cycle found for "
-            f"USUBJID={patient_id}, CYCLE={cycle}.\n"
-            f"Available cycles: {available_cycles}"
-        )
-
-    if len(matches) > 1:
-
-        raise ValueError(
-            f"Multiple rows found for "
-            f"USUBJID={patient_id}, CYCLE={cycle}."
-        )
-
-    return matches.iloc[[0]].copy()
-
-
-# =============================================================================
-# TRAIN BACKGROUND
-# =============================================================================
-
-def prepare_train_background(
-    target: str,
-):
-
-    train_path = (
-        ML_DATA
-        / "train_final.csv"
-    )
-
-    if not train_path.exists():
-
-        raise FileNotFoundError(
-            f"TRAIN dataset not found:\n"
-            f"{train_path}"
-        )
-
-    train_df = pd.read_csv(
-        train_path
-    )
-
-    train_model = (
-        get_modeling_population(
-            train_df
-        )
-    )
-
-    X_train, _ = (
-        split_features_target(
-            train_model,
-            target,
-        )
-    )
-
-    X_train = (
-        prepare_clinical_features(
-            X_train,
-            dataset_name=(
-                "SHAP_BACKGROUND"
-            ),
-        )
-    )
-
-    model_dir = get_model_dir(
-        target
-    )
-
-    preprocessor = load_required_artifact(
-        model_dir
-        / "preprocessor.joblib"
-    )
-
-    X_train_processed = (
-        preprocessor.transform(
-            X_train
-        )
-    )
-
-    if len(X_train_processed) > BACKGROUND_SIZE:
-
-        rng = np.random.default_rng(
-            RANDOM_STATE
-        )
-
-        indices = rng.choice(
-            len(X_train_processed),
-            size=BACKGROUND_SIZE,
-            replace=False,
-        )
-
-        X_background = (
-            X_train_processed[
-                indices
-            ]
-        )
-
-    else:
-
-        X_background = (
-            X_train_processed
-        )
-
-    return (
-        preprocessor,
-        X_background,
-    )
-
-
-# =============================================================================
-# PATIENT PREPROCESSING
-# =============================================================================
-
-def prepare_patient_row(
-    patient_df: pd.DataFrame,
-    target: str,
-    preprocessor,
-):
-
-    X_patient, _ = (
-        split_features_target(
-            patient_df,
-            target,
-        )
-    )
-
-    X_patient = (
-        prepare_clinical_features(
-            X_patient,
-            dataset_name=(
-                "SHAP_PATIENT"
-            ),
-        )
-    )
-
-    X_patient_processed = (
-        preprocessor.transform(
-            X_patient
-        )
-    )
-
-    return (
-        X_patient,
-        X_patient_processed,
-    )
-
-
-# =============================================================================
-# SHAP EXPLAINER
-# =============================================================================
-
-def build_explainer(
+def _extract_shap(
     model,
-    background,
+    X_processed,
 ):
 
     """
-    Use TreeExplainer with an interventional background.
+    Calculate SHAP values for one patient-cycle.
 
-    model_output='probability' makes the SHAP values additive
-    to the model's predicted probability rather than to the
-    raw XGBoost margin.
-
-    This gives a more intuitive patient-facing interpretation.
+    SHAP explains the frozen raw XGBoost model,
+    not the probability calibrator or threshold.
     """
 
-    return shap.TreeExplainer(
-        model,
-        background,
-        feature_perturbation=(
-            "interventional"
-        ),
-        model_output="probability",
+    X_dense = to_dense(
+        X_processed
     )
 
-
-# =============================================================================
-# SHAP VALUE EXTRACTION
-# =============================================================================
-
-def calculate_patient_shap(
-    explainer,
-    X_patient_processed,
-    feature_names,
-):
+    explainer = shap.TreeExplainer(
+        model
+    )
 
     explanation = explainer(
-        X_patient_processed
+        X_dense
     )
 
     values = np.asarray(
@@ -357,101 +76,98 @@ def calculate_patient_shap(
     )
 
     if values.ndim == 3:
-
-        # Defensive handling for possible multi-output shape.
         values = values[:, :, 1]
 
     if values.ndim != 2:
-
         raise ValueError(
-            "Unexpected SHAP value shape: "
+            f"Unexpected SHAP shape: "
             f"{values.shape}"
         )
 
-    patient_values = (
-        values[0]
+    base_values = np.asarray(
+        explanation.base_values
     )
 
-    if len(patient_values) != len(
-        feature_names
-    ):
+    if base_values.ndim > 1:
 
-        raise ValueError(
-            "SHAP feature count does not "
-            "match processed feature count."
-        )
+        # Defensive handling for binary multi-output format.
+        if base_values.shape[-1] == 2:
+            base_values = (
+                base_values[..., 1]
+            )
 
-    base_value = explanation.base_values
-
-    base_value = np.asarray(
-        base_value
-    ).reshape(-1)
-
-    if len(base_value) == 0:
-
-        raise ValueError(
-            "Could not extract SHAP base value."
-        )
+    base_value = float(
+        np.asarray(
+            base_values
+        ).reshape(-1)[0]
+    )
 
     return (
-        patient_values,
-        float(base_value[0]),
+        explainer,
+        explanation,
+        values[0],
+        base_value,
+        X_dense[0],
     )
 
-
-# =============================================================================
-# FEATURE TABLE
-# =============================================================================
 
 def build_shap_table(
-    patient_processed,
-    feature_names,
-    shap_values,
-):
+    feature_names: list[str],
+    feature_values: np.ndarray,
+    shap_values: np.ndarray,
+) -> pd.DataFrame:
 
-    values = np.asarray(
-        patient_processed
-    )
-
-    if hasattr(
-        values,
-        "toarray",
+    if (
+        len(feature_names)
+        != len(shap_values)
+        or
+        len(feature_values)
+        != len(shap_values)
     ):
-
-        values = values.toarray()
-
-    patient_values = (
-        values[0]
-    )
+        raise ValueError(
+            "SHAP feature dimensions do not match."
+        )
 
     table = pd.DataFrame({
-        "Feature": feature_names,
-        "Feature_Value": patient_values,
-        "SHAP_Value": shap_values,
+        "FEATURE":
+            feature_names,
+
+        "FEATURE_VALUE":
+            feature_values,
+
+        "SHAP_VALUE":
+            shap_values,
     })
 
     table[
-        "Absolute_SHAP"
+        "ABS_SHAP"
     ] = np.abs(
-        table["SHAP_Value"]
+        table["SHAP_VALUE"]
     )
 
     table[
-        "Direction"
-    ] = np.where(
-        table["SHAP_Value"] > 0,
-        "INCREASES_RISK",
-        np.where(
-            table["SHAP_Value"] < 0,
-            "DECREASES_RISK",
-            "NEUTRAL",
-        ),
+        "DIRECTION"
+    ] = np.select(
+        [
+            table[
+                "SHAP_VALUE"
+            ] > 0,
+
+            table[
+                "SHAP_VALUE"
+            ] < 0,
+        ],
+        [
+            "INCREASES_MODEL_SCORE",
+            "DECREASES_MODEL_SCORE",
+        ],
+        default="NEUTRAL",
     )
 
     table = (
         table
         .sort_values(
-            "Absolute_SHAP",
+            "ABS_SHAP",
             ascending=False,
         )
         .reset_index(drop=True)
@@ -459,7 +175,7 @@ def build_shap_table(
 
     table.insert(
         0,
-        "Rank",
+        "RANK",
         np.arange(
             1,
             len(table) + 1,
@@ -469,189 +185,21 @@ def build_shap_table(
     return table
 
 
-# =============================================================================
-# HUMAN-READABLE EXPLANATION
-# =============================================================================
-
-def build_patient_summary(
-    target: str,
-    patient_id: str,
-    cycle: int,
-    raw_probability: float,
-    calibrated_probability: float | None,
-    table: pd.DataFrame,
+def save_waterfall(
+    *,
+    shap_values: np.ndarray,
     base_value: float,
-):
-
-    top_features = (
-        table
-        .head(TOP_K)
-    )
-
-    increasing = (
-        top_features[
-            top_features[
-                "SHAP_Value"
-            ] > 0
-        ]
-    )
-
-    decreasing = (
-        top_features[
-            top_features[
-                "SHAP_Value"
-            ] < 0
-        ]
-    )
-
-    summary = {
-        "patient_id": str(
-            patient_id
-        ),
-
-        "cycle": int(
-            cycle
-        ),
-
-        "endpoint": target,
-
-        "model_version": (
-            MODEL_VERSION
-        ),
-
-       
-        "raw_probability": float(
-            raw_probability
-        ),
-
-        "calibrated_probability": (
-            None
-            if calibrated_probability is None
-            else float(
-                calibrated_probability
-            )
-        ),
-
-        "shap_base_value": float(
-            base_value
-        ),
-
-        "explanation_target": (
-            "XGBoost base-model probability"
-        ),
-
-        "top_risk_increasing_features": (
-            increasing[
-                [
-                    "Feature",
-                    "Feature_Value",
-                    "SHAP_Value",
-                ]
-            ]
-            .to_dict(
-                orient="records"
-            )
-        ),
-
-        "top_risk_decreasing_features": (
-            decreasing[
-                [
-                    "Feature",
-                    "Feature_Value",
-                    "SHAP_Value",
-                ]
-            ]
-            .to_dict(
-                orient="records"
-            )
-        ),
-
-        "interpretation_note": (
-            "SHAP values describe model attribution "
-            "for this patient-cycle prediction. "
-            "They do not establish causality and "
-            "do not constitute a treatment recommendation."
-        ),
-
-        "generated_at_utc": (
-            datetime.now(
-                timezone.utc
-            ).isoformat()
-        ),
-    }
-
-    return summary
-
-
-# =============================================================================
-# SAVE WATERFALL PLOT
-# =============================================================================
-
-def save_waterfall_plot(
-    explainer,
-    X_patient_processed,
-    feature_names,
+    feature_values: np.ndarray,
+    feature_names: list[str],
     output_path: Path,
 ):
 
-    explanation = explainer(
-        X_patient_processed
+    explanation = shap.Explanation(
+        values=shap_values,
+        base_values=base_value,
+        data=feature_values,
+        feature_names=feature_names,
     )
-
-    # Create a one-row Explanation with explicit
-    # feature names for the waterfall plot.
-
-    values = np.asarray(
-        explanation.values
-    )
-
-    if values.ndim == 3:
-
-        values = values[:, :, 1]
-
-        base_values = np.asarray(
-            explanation.base_values
-        ).reshape(-1)
-
-        explanation = shap.Explanation(
-            values=values[0],
-            base_values=base_values[0],
-            data=(
-                X_patient_processed
-                .toarray()[0]
-                if hasattr(
-                    X_patient_processed,
-                    "toarray",
-                )
-                else np.asarray(
-                    X_patient_processed
-                )[0]
-            ),
-            feature_names=feature_names,
-        )
-
-    else:
-
-        explanation = shap.Explanation(
-            values=values[0],
-            base_values=float(
-                np.asarray(
-                    explanation.base_values
-                ).reshape(-1)[0]
-            ),
-            data=(
-                X_patient_processed
-                .toarray()[0]
-                if hasattr(
-                    X_patient_processed,
-                    "toarray",
-                )
-                else np.asarray(
-                    X_patient_processed
-                )[0]
-            ),
-            feature_names=feature_names,
-        )
 
     plt.figure(
         figsize=(10, 7)
@@ -665,6 +213,11 @@ def save_waterfall_plot(
 
     plt.tight_layout()
 
+    output_path.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
     plt.savefig(
         output_path,
         dpi=300,
@@ -674,310 +227,253 @@ def save_waterfall_plot(
     plt.close()
 
 
-# =============================================================================
-# RUN ONE PATIENT
-# =============================================================================
-
-def explain_patient(
+def explain_history(
+    *,
+    patient_history: pd.DataFrame,
     target: str,
-    patient_id: str,
-    cycle: int,
-):
+    runner: "FrozenEndpointRunner",
+    save_plot: bool = False,
+) -> dict[str, Any]:
 
-    print()
-    print("=" * 80)
-    print(
-        f"PATIENT-LEVEL SHAP | {target}"
-    )
-    print("=" * 80)
+    """
+    Explain the current prediction point for one patient history.
 
-    test_df = (
-        load_test_dataset()
-    )
+    The same frozen v1.3.0 preparation path used for inference
+    is reused here.
+    """
 
-    patient_df = (
-        get_patient_cycle(
-            test_df=test_df,
-            patient_id=patient_id,
-            cycle=cycle,
+    if runner.target != target:
+        raise ValueError(
+            "Runner target does not match "
+            f"requested target: {target}"
+        )
+
+    latest, _, X_processed = (
+        runner.prepare_history(
+            patient_history
         )
     )
 
-    model_dir = (
-        get_model_dir(
-            target
-        )
+    patient_id = str(
+        latest.iloc[0][
+            "USUBJID"
+        ]
     )
 
-    model = load_required_artifact(
-        model_dir
-        / "model.joblib"
-    )
-
-    calibrator_path = (
-        model_dir
-        / "calibrator.joblib"
-    )
-
-    calibrator = None
-
-    if calibrator_path.exists():
-
-        calibrator = (
-            load_required_artifact(
-                calibrator_path
-            )
-        )
-
-    (
-        preprocessor,
-        background,
-    ) = prepare_train_background(
-        target
-    )
-
-    (
-        X_patient,
-        X_patient_processed,
-    ) = prepare_patient_row(
-        patient_df=patient_df,
-        target=target,
-        preprocessor=preprocessor,
-    )
-
-    feature_names = list(
-        preprocessor
-        .get_feature_names_out()
+    cycle = int(
+        latest.iloc[0][
+            "CYCLE"
+        ]
     )
 
     raw_probability = float(
-        model
+        runner.model
         .predict_proba(
-            X_patient_processed
+            X_processed
         )[0, 1]
     )
 
-    calibrated_probability = None
-
-    if calibrator is not None:
-
-        calibrated_probability = float(
-            calibrator
-            .predict_proba(
-                X_patient_processed
-            )[0, 1]
-        )
-
-    print(
-        f"Patient : {patient_id}"
-    )
-
-    print(
-        f"Cycle   : {cycle}"
-    )
-
-    print(
-        f"Raw probability: "
-        f"{raw_probability:.6f}"
-    )
-
-    if calibrated_probability is not None:
-
-        print(
-            f"Calibrated probability: "
-            f"{calibrated_probability:.6f}"
-        )
-
-    explainer = (
-        build_explainer(
-            model=model,
-            background=background,
-        )
+    final_probability = float(
+        runner.calibrator
+        .predict_proba(
+            X_processed
+        )[0, 1]
     )
 
     (
+        _,
+        _,
         shap_values,
         base_value,
-    ) = calculate_patient_shap(
-        explainer=explainer,
-        X_patient_processed=(
-            X_patient_processed
-        ),
-        feature_names=feature_names,
+        feature_values,
+    ) = _extract_shap(
+        runner.model,
+        X_processed,
     )
 
-    shap_table = (
-        build_shap_table(
-            patient_processed=(
-                X_patient_processed
-            ),
-            feature_names=feature_names,
-            shap_values=shap_values,
+    feature_names = [
+        clean_feature_name(
+            name
         )
+        for name
+        in runner.processed_features
+    ]
+
+    table = build_shap_table(
+        feature_names=(
+            feature_names
+        ),
+        feature_values=(
+            feature_values
+        ),
+        shap_values=(
+            shap_values
+        ),
     )
 
-    output_dir = (
-        OUTPUT_ROOT
-        / target
-        / str(patient_id)
-        / f"cycle_{int(cycle)}"
-    )
-
-    output_dir.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    # -------------------------------------------------------------------------
-    # Save full SHAP table
-    # -------------------------------------------------------------------------
-
-    shap_table.to_csv(
-        output_dir
-        / "patient_shap_values.csv",
-        index=False,
-    )
-
-    # -------------------------------------------------------------------------
-    # Save top features
-    # -------------------------------------------------------------------------
-
-    shap_table.head(
+    top = table.head(
         TOP_K
-    ).to_csv(
-        output_dir
-        / "patient_shap_top_features.csv",
-        index=False,
     )
 
-    # -------------------------------------------------------------------------
-    # Save waterfall plot
-    # -------------------------------------------------------------------------
-
-    save_waterfall_plot(
-        explainer=explainer,
-        X_patient_processed=(
-            X_patient_processed
-        ),
-        feature_names=feature_names,
-        output_path=(
-            output_dir
-            / "patient_shap_waterfall.png"
-        ),
-    )
-
-    # -------------------------------------------------------------------------
-    # Human-readable summary
-    # -------------------------------------------------------------------------
-
-    summary = (
-        build_patient_summary(
-            target=target,
-            patient_id=patient_id,
-            cycle=cycle,
-            raw_probability=(
-                raw_probability
-            ),
-            calibrated_probability=(
-                calibrated_probability
-            ),
-            table=shap_table,
-            base_value=base_value,
-        )
-    )
-
-    with open(
-        output_dir
-        / "patient_shap_summary.json",
-        "w",
-        encoding="utf-8",
-    ) as f:
-
-        json.dump(
-            summary,
-            f,
-            indent=4,
-        )
-
-    print()
-    print(
-        "Top SHAP drivers:"
-    )
-
-    print(
-        shap_table[
-            [
-                "Rank",
-                "Feature",
-                "Feature_Value",
-                "SHAP_Value",
-                "Direction",
-            ]
+    increasing = (
+        top[
+            top[
+                "SHAP_VALUE"
+            ] > 0
         ]
-        .head(TOP_K)
-        .to_string(
-            index=False
-        )
     )
 
-    print()
-    print(
-        f"Saved -> {output_dir}"
+    decreasing = (
+        top[
+            top[
+                "SHAP_VALUE"
+            ] < 0
+        ]
     )
 
-    return {
-        "summary": summary,
-        "shap_table": shap_table,
-        "output_dir": output_dir,
+    result = {
+        "patient_id":
+            patient_id,
+
+        "cycle":
+            cycle,
+
+        "endpoint":
+            target,
+
+        "model_version":
+            MODEL_VERSION,
+
+        "raw_probability":
+            raw_probability,
+
+        "final_probability":
+            final_probability,
+
+        "explanation_target":
+            "frozen_raw_xgboost_model",
+
+        "shap_output_space":
+            "xgboost_model_output",
+
+        "base_value":
+            base_value,
+
+        "top_features": (
+            top[
+                [
+                    "RANK",
+                    "FEATURE",
+                    "FEATURE_VALUE",
+                    "SHAP_VALUE",
+                    "DIRECTION",
+                ]
+            ]
+            .to_dict(
+                orient="records"
+            )
+        ),
+
+        "top_risk_increasing_features": (
+            increasing[
+                [
+                    "FEATURE",
+                    "FEATURE_VALUE",
+                    "SHAP_VALUE",
+                ]
+            ]
+            .to_dict(
+                orient="records"
+            )
+        ),
+
+        "top_risk_decreasing_features": (
+            decreasing[
+                [
+                    "FEATURE",
+                    "FEATURE_VALUE",
+                    "SHAP_VALUE",
+                ]
+            ]
+            .to_dict(
+                orient="records"
+            )
+        ),
+
+        "interpretation_note": (
+            "SHAP values describe attribution within "
+            "the frozen XGBoost model. They do not "
+            "establish causality and do not represent "
+            "treatment recommendations."
+        ),
+
+        "generated_at_utc": (
+            datetime.now(
+                timezone.utc
+            ).isoformat()
+        ),
     }
 
+    if save_plot:
 
-# =============================================================================
-# CLI
-# =============================================================================
-
-def parse_args():
-
-    parser = argparse.ArgumentParser(
-        description=(
-            "Generate a patient-level SHAP explanation "
-            "for one simulated patient-cycle."
+        output_dir = (
+            REPORTS_DIR
+            / "risk_copilot"
+            / "patient_shap"
+            / target
+            / patient_id
+            / f"cycle_{cycle}"
         )
-    )
 
-    parser.add_argument(
-        "--target",
-        required=True,
-        choices=TARGETS,
-        help="Toxicity endpoint.",
-    )
+        output_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
-    parser.add_argument(
-        "--patient-id",
-        required=True,
-        help="USUBJID of the patient.",
-    )
+        table.to_csv(
+            output_dir
+            / "shap_values.csv",
+            index=False,
+        )
 
-    parser.add_argument(
-        "--cycle",
-        required=True,
-        type=int,
-        help="Clinical cycle.",
-    )
+        with open(
+            output_dir
+            / "shap_summary.json",
+            "w",
+            encoding="utf-8",
+        ) as file:
 
-    return parser.parse_args()
+            json.dump(
+                result,
+                file,
+                indent=2,
+                default=str,
+            )
 
+        save_waterfall(
+            shap_values=(
+                shap_values
+            ),
+            base_value=(
+                base_value
+            ),
+            feature_values=(
+                feature_values
+            ),
+            feature_names=(
+                feature_names
+            ),
+            output_path=(
+                output_dir
+                / "waterfall.png"
+            ),
+        )
 
-def main():
+        result[
+            "artifact_directory"
+        ] = str(
+            output_dir
+        )
 
-    args = parse_args()
+    return result
 
-    explain_patient(
-        target=args.target,
-        patient_id=args.patient_id,
-        cycle=args.cycle,
-    )
-
-
-if __name__ == "__main__":
-    main()

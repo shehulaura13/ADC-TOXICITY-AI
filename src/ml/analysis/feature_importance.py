@@ -1,16 +1,36 @@
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-from src.ml.analysis._common import (
-    TARGETS,
-    get_analysis_dir,
-    load_final_artifacts,
+from src.utils.config import (
+    REPORTS_DIR,
+)
+
+from src.utils.constants import (
+    PREDICTION_TARGET_COLUMNS,
+)
+
+from src.ml.training.frozen_preparation import (
+    load_base_package,
 )
 
 
-def run_feature_importance(
+TOP_K = 20
+
+
+def clean_feature_name(
+    name: str,
+) -> str:
+
+    if "__" in name:
+        return name.split("__", 1)[1]
+
+    return name
+
+
+def run_target(
     target: str,
 ):
 
@@ -21,23 +41,25 @@ def run_feature_importance(
     )
     print("=" * 80)
 
-    model, _, feature_names = (
-        load_final_artifacts(
-            target
+    package = load_base_package(
+        target
+    )
+
+    model = package["model"]
+
+    feature_names = [
+        clean_feature_name(name)
+        for name in package[
+            "processed_features"
+        ]
+    ]
+
+    booster = model.get_booster()
+
+    raw_gain = (
+        booster.get_score(
+            importance_type="gain"
         )
-    )
-
-    booster = (
-        model.get_booster()
-    )
-
-    # --------------------------------------------------------
-    # Gain is generally more informative than raw split count
-    # for this global tree-model diagnostic.
-    # --------------------------------------------------------
-
-    gain = booster.get_score(
-        importance_type="gain"
     )
 
     rows = []
@@ -46,74 +68,89 @@ def run_feature_importance(
         feature_names
     ):
 
-        xgb_feature_name = (
-            f"f{index}"
+        # XGBoost may identify transformed columns as f0, f1...
+        key = f"f{index}"
+
+        gain = float(
+            raw_gain.get(
+                key,
+                0.0,
+            )
         )
 
         rows.append({
-            "Feature": feature,
-            "Gain": float(
-                gain.get(
-                    xgb_feature_name,
-                    0.0,
-                )
-            ),
+            "FEATURE":
+                feature,
+
+            "GAIN":
+                gain,
         })
 
-    report = (
-        pd.DataFrame(rows)
+    importance = pd.DataFrame(
+        rows
+    )
+
+    total_gain = (
+        importance["GAIN"]
+        .sum()
+    )
+
+    if total_gain > 0:
+
+        importance[
+            "GAIN_PROPORTION"
+        ] = (
+            importance["GAIN"]
+            / total_gain
+        )
+
+    else:
+
+        importance[
+            "GAIN_PROPORTION"
+        ] = 0.0
+
+    importance = (
+        importance
         .sort_values(
-            "Gain",
+            "GAIN",
             ascending=False,
         )
         .reset_index(drop=True)
     )
 
-    total_gain = (
-        report["Gain"].sum()
-    )
-
-    if total_gain > 0:
-
-        report["Gain_Percent"] = (
-            report["Gain"]
-            / total_gain
-            * 100
-        )
-
-    else:
-
-        report["Gain_Percent"] = 0.0
-
-    report.insert(
+    importance.insert(
         0,
-        "Rank",
-        range(
+        "RANK",
+        np.arange(
             1,
-            len(report) + 1,
+            len(importance) + 1,
         ),
     )
 
-    output_dir = get_analysis_dir(
-        "feature_importance",
-        target,
+    output_dir = (
+        REPORTS_DIR
+        / "analysis"
+        / "feature_importance"
+        / target
     )
 
-    report.to_csv(
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    importance.to_csv(
         output_dir
         / "xgboost_gain_importance.csv",
         index=False,
     )
 
-    # --------------------------------------------------------
-    # Plot
-    # --------------------------------------------------------
-
     top = (
-        report.head(20)
+        importance
+        .head(TOP_K)
         .sort_values(
-            "Gain",
-            ascending=True,
+            "GAIN_PROPORTION"
         )
     )
 
@@ -122,12 +159,12 @@ def run_feature_importance(
     )
 
     plt.barh(
-        top["Feature"],
-        top["Gain"],
+        top["FEATURE"],
+        top["GAIN_PROPORTION"],
     )
 
     plt.xlabel(
-        "XGBoost Gain"
+        "Proportion of XGBoost gain"
     )
 
     plt.ylabel(
@@ -135,7 +172,7 @@ def run_feature_importance(
     )
 
     plt.title(
-        f"Top feature importance | {target}"
+        f"{target} — XGBoost gain importance"
     )
 
     plt.tight_layout()
@@ -150,26 +187,21 @@ def run_feature_importance(
     plt.close()
 
     print(
-        report.head(20)
-        .to_string(index=False)
+        importance.head(
+            TOP_K
+        ).to_string(
+            index=False
+        )
     )
-
-    print(
-        f"\nSaved -> {output_dir}"
-    )
-
-    return report
 
 
 def main():
 
-    for target in TARGETS:
-
-        run_feature_importance(
-            target
-        )
+    for target in (
+        PREDICTION_TARGET_COLUMNS
+    ):
+        run_target(target)
 
 
 if __name__ == "__main__":
     main()
-

@@ -1,0 +1,42 @@
+{
+  "model_version": "v1.3.0",
+  "target": "NEXT_LIVER_G3",
+  "rows": 2308,
+  "patients": 150,
+  "positive_rows": 23,
+  "prevalence": 0.00996533795493934,
+  "raw": {
+    "pr_auc": 0.8848882652920881,
+    "roc_auc": 0.9988202835125106,
+    "brier": 0.0044816336594522,
+    "log_loss": 0.016546057537198067
+  },
+  "calibrated": {
+    "pr_auc": 0.8848882652920881,
+    "roc_auc": 0.9988202835125106,
+    "brier": 0.0029676765481532453,
+    "log_loss": 0.00932226159991213
+  },
+  "threshold": {
+    "value": 0.7161922587895933,
+    "precision": 0.782608695652174,
+    "recall": 0.782608695652174,
+    "specificity": 0.9978118161925602,
+    "f1": 0.782608695652174,
+    "balanced_accuracy": 0.890210255922367,
+    "mcc": 0.780420511844734,
+    "tn": 2280,
+    "fp": 5,
+    "fn": 5,
+    "tp": 18
+  },
+  "conformal": {
+    "target_coverage": 0.9,
+    "empirical_coverage": 0.8947140381282496,
+    "coverage_error": -0.005285961871750455,
+    "mean_set_size": 0.8947140381282496,
+    "empty_set_rate": 0.10528596187175043,
+    "singleton_rate": 0.8947140381282496,
+    "ambiguous_rate": 0.0
+  }
+}

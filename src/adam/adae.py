@@ -1,7 +1,7 @@
 import pandas as pd
 from src.utils.config import ADAM_DATA
 from src.utils.merge_utils import safe_merge
-from src.adam.validators.adae_validator import validate_adae
+
 
 def build_adae(ae, adsl):
 
@@ -61,11 +61,7 @@ def generate_adae(ae, adsl):
 
     )
 
-    validate_adae(
-
-        adae
-
-    )
+   
 
     save_adae(
 

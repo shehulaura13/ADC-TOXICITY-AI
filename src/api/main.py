@@ -1,63 +1,59 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
-from typing import Any
+from fastapi import (
+    FastAPI,
+    HTTPException,
+)
 
-import pandas as pd
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from src.api.schemas import (
+    HealthResponse,
+    PatientHistoryRequest,
+    PredictionResponse,
+)
 
-from src.ml.risk.ensemble import RiskCopilotEngine
-from src.utils.config import MODEL_VERSION
+from src.ml.risk.ensemble import (
+    RiskCopilotEngine,
+)
 
+from src.ml.validation.release_manifest import verify_frozen_manifest
 
-ENGINE: RiskCopilotEngine | None = None
+from src.utils.config import (
+    MODEL_VERSION,
+)
 
-
-class RiskAssessmentRequest(BaseModel):
-
-    model_config = ConfigDict(
-        extra="allow"
-    )
-
-    USUBJID: str = Field(
-        ...,
-        min_length=1,
-    )
-
-    CYCLE: int = Field(
-        ...,
-        ge=0,
-    )
+from src.utils.logging_config import (
+    configure_logging,
+    get_logger,
+)
 
 
-class HealthResponse(BaseModel):
-    status: str
-    model_version: str
+configure_logging()
 
-
-@asynccontextmanager
-async def lifespan(
-    app: FastAPI,
-):
-
-    global ENGINE
-
-    ENGINE = RiskCopilotEngine()
-
-    yield
-
-    ENGINE = None
+logger = get_logger(
+    __name__
+)
 
 
 app = FastAPI(
-    title="ADC Toxicity Risk Copilot",
+    title=(
+        "ADC Toxicity Risk Copilot"
+    ),
     version=MODEL_VERSION,
     description=(
-        "Clinical decision-support API for "
-        "next-cycle Grade ≥3 toxicity risk."
+        "Research demonstration API "
+        "for next-cycle Grade ≥3 "
+        "toxicity prediction using "
+        "synthetic clinical data."
     ),
-    lifespan=lifespan,
+)
+
+
+# Verify recorded artifact integrity before deserializing the package.
+verify_frozen_manifest()
+
+# Load once at service startup.
+risk_engine = (
+    RiskCopilotEngine()
 )
 
 
@@ -67,48 +63,68 @@ app = FastAPI(
 )
 def health():
 
-    if ENGINE is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Risk Copilot engine is not initialized.",
-        )
+    return HealthResponse(
+        status="ok",
+        model_version=(
+            MODEL_VERSION
+        ),
+    )
+
+
+@app.get(
+    "/model-info",
+)
+def model_info():
 
     return {
-        "status": "ok",
-        "model_version": MODEL_VERSION,
+        "model_version":
+            MODEL_VERSION,
+
+        "endpoints": [
+            "NEXT_ANY_G3",
+            "NEXT_ANC_G3",
+            "NEXT_PLT_G3",
+            "NEXT_LIVER_G3",
+        ],
+
+        "intended_use": (
+            "Research and demonstration "
+            "only."
+        ),
+
+        "clinical_use":
+            False,
+
+        "data_source": (
+            "Synthetic semi-mechanistic "
+            "T-DM1 clinical trial "
+            "simulation."
+        ),
     }
 
 
-@app.post("/v1/risk-assessment")
-def risk_assessment(
-    request: RiskAssessmentRequest,
-) -> dict[str, Any]:
-
-    if ENGINE is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Risk Copilot engine unavailable.",
-        )
-
-    row = request.model_dump()
-
-    patient_id = row["USUBJID"]
-
-    frame = pd.DataFrame([row])
+@app.post(
+    "/predict",
+    response_model=(
+        PredictionResponse
+    ),
+)
+def predict(
+    request: PatientHistoryRequest,
+):
 
     try:
-
-        result = ENGINE.assess_row(
-            frame,
-            patient_id=patient_id,
-            include_shap=True,
+        result = risk_engine.assess_history(
+            patient_history=request.to_history_frame(),
+            patient_id=request.patient_id,
+            include_shap=request.include_shap,
         )
-
+        logger.info("Prediction generated cycle=%s", result["cycle"])
         return result
 
     except Exception as exc:
-
+        logger.error("Prediction failure (%s).", type(exc).__name__)
         raise HTTPException(
-            status_code=422,
-            detail=str(exc),
+            status_code=500,
+            detail="Prediction failed.",
         ) from exc

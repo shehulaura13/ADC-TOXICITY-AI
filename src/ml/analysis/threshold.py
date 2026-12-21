@@ -1,256 +1,240 @@
 from __future__ import annotations
 
+import json
+
 import joblib
 import numpy as np
 import pandas as pd
 
 from sklearn.metrics import (
-    balanced_accuracy_score,
-    f1_score,
+    confusion_matrix,
     precision_score,
     recall_score,
-)
-
-from src.ml.analysis._common import (
-    TARGETS,
-    get_analysis_dir,
-    get_model_dir,
+    f1_score,
+    balanced_accuracy_score,
+    matthews_corrcoef,
 )
 
 from src.utils.config import (
-    ML_DATA,
     REPORTS_DIR,
 )
 
+from src.utils.constants import (
+    PREDICTION_TARGET_COLUMNS,
+)
 
-THRESHOLD_ROOT = (
-    REPORTS_DIR
-    / "threshold"
+from src.ml.training.frozen_preparation import (
+    prepare_frozen_holdout,
 )
 
 
-# ============================================================
-# THRESHOLD METRICS
-# ============================================================
+MIN_SENSITIVITY = 0.85
 
-def threshold_metrics(
+
+def calculate_threshold_metrics(
     y,
     probability,
     threshold,
 ):
 
-    y_pred = (
+    pred = (
         probability >= threshold
     ).astype(int)
 
+    tn, fp, fn, tp = (
+        confusion_matrix(
+            y,
+            pred,
+            labels=[0, 1],
+        )
+        .ravel()
+    )
+
+    sensitivity = (
+        tp / (tp + fn)
+        if tp + fn
+        else 0.0
+    )
+
+    specificity = (
+        tn / (tn + fp)
+        if tn + fp
+        else 0.0
+    )
+
     return {
-        "Threshold": float(
+        "threshold": float(
             threshold
         ),
-
-        "Precision": float(
+        "sensitivity": float(
+            sensitivity
+        ),
+        "specificity": float(
+            specificity
+        ),
+        "precision": float(
             precision_score(
                 y,
-                y_pred,
+                pred,
                 zero_division=0,
             )
         ),
-
-        "Recall": float(
-            recall_score(
-                y,
-                y_pred,
-                zero_division=0,
-            )
-        ),
-
-        "F1": float(
+        "f1": float(
             f1_score(
                 y,
-                y_pred,
+                pred,
                 zero_division=0,
             )
         ),
-
-        "Balanced_Accuracy": float(
+        "balanced_accuracy": float(
             balanced_accuracy_score(
                 y,
-                y_pred,
+                pred,
             )
         ),
-
-        "Predicted_Positive_Rate": (
-            float(y_pred.mean())
+        "mcc": float(
+            matthews_corrcoef(
+                y,
+                pred,
+            )
         ),
+        "tn": int(tn),
+        "fp": int(fp),
+        "fn": int(fn),
+        "tp": int(tp),
     }
 
 
-# ============================================================
-# F2
-# ============================================================
-
-def calculate_fbeta(
-    precision,
-    recall,
-    beta=2.0,
-):
-
-    if (
-        precision == 0
-        and recall == 0
-    ):
-
-        return 0.0
-
-    beta_squared = (
-        beta ** 2
-    )
-
-    denominator = (
-        beta_squared
-        * precision
-        + recall
-    )
-
-    if denominator == 0:
-        return 0.0
-
-    return float(
-        (
-            1 + beta_squared
-        )
-        * precision
-        * recall
-        / denominator
-    )
-
-
-# ============================================================
-# THRESHOLD SEARCH
-# ============================================================
-
-def find_threshold(
+def select_threshold(
     y,
     probability,
-    beta=2.0,
 ):
 
-    rows = []
-
-    thresholds = np.linspace(
-        0.01,
-        0.99,
-        197,
+    thresholds = np.unique(
+        np.concatenate([
+            [0.0],
+            probability,
+            [1.0],
+        ])
     )
 
-    for threshold in thresholds:
-
-        metrics = threshold_metrics(
+    rows = [
+        calculate_threshold_metrics(
             y,
             probability,
             threshold,
         )
+        for threshold in thresholds
+    ]
 
-        metrics["F2"] = (
-            calculate_fbeta(
-                metrics["Precision"],
-                metrics["Recall"],
-                beta,
-            )
-        )
-
-        rows.append(
-            metrics
-        )
-
-    curve = pd.DataFrame(
+    table = pd.DataFrame(
         rows
     )
 
-    # --------------------------------------------------------
-    # Development criterion:
-    # maximize F2, which weights recall more heavily.
-    #
-    # This is NOT being claimed as the final clinical utility
-    # function. We will document it as a development criterion.
-    # --------------------------------------------------------
+    eligible = table[
+        table["sensitivity"]
+        >= MIN_SENSITIVITY
+    ].copy()
 
-    best = (
-        curve.sort_values(
+    if eligible.empty:
+        raise RuntimeError(
+            "No threshold meets "
+            "sensitivity requirement."
+        )
+
+    # Highest specificity first.
+    # Precision breaks ties.
+    # Higher threshold breaks final ties.
+    selected = (
+        eligible
+        .sort_values(
             [
-                "F2",
-                "Recall",
+                "specificity",
+                "precision",
+                "threshold",
             ],
-            ascending=False,
+            ascending=[
+                False,
+                False,
+                False,
+            ],
         )
         .iloc[0]
     )
 
     return (
         float(
-            best["Threshold"]
+            selected[
+                "threshold"
+            ]
         ),
-        curve,
+        table,
+        selected.to_dict(),
     )
 
 
-# ============================================================
-# RUN
-# ============================================================
-
-def run_threshold_selection(
+def run_target(
     target: str,
 ):
 
     print()
     print("=" * 80)
     print(
-        f"THRESHOLD SELECTION | {target}"
+        f"THRESHOLD SELECTION | "
+        f"{target}"
     )
     print("=" * 80)
 
-    calibration_path = (
-        REPORTS_DIR
-        / "calibration"
-        / target
-        / "calibration_predictions.csv"
+    data = prepare_frozen_holdout(
+        target=target,
+        filename=(
+            "calibration_observed.csv"
+        ),
+        dataset_name=(
+            "THRESHOLD_CALIBRATION"
+        ),
     )
 
-    if not calibration_path.exists():
+    X = data["X_processed"]
+    y = data["y"]
+    package = data["package"]
 
-        raise FileNotFoundError(
-            f"Run calibration first:\n"
-            f"{calibration_path}"
-        )
-
-    calibration_df = pd.read_csv(
-        calibration_path
+    calibrator_path = (
+        package["model_dir"]
+        / "calibrator.joblib"
     )
 
-    y = (
-        calibration_df["Y_TRUE"]
-        .astype(int)
-        .to_numpy()
+    calibrator = joblib.load(
+        calibrator_path
     )
 
     probability = (
-        calibration_df[
-            "CALIBRATED_PROBABILITY"
-        ]
-        .astype(float)
-        .to_numpy()
+        calibrator
+        .predict_proba(X)[:, 1]
     )
 
-    threshold, curve = (
-        find_threshold(
-            y,
-            probability,
-            beta=2.0,
-        )
+    (
+        threshold,
+        table,
+        selected_metrics,
+    ) = select_threshold(
+        y,
+        probability,
+    )
+
+    model_dir = (
+        package["model_dir"]
+    )
+
+    joblib.dump(
+        threshold,
+        model_dir
+        / "threshold.joblib",
     )
 
     output_dir = (
-        THRESHOLD_ROOT
+        REPORTS_DIR
+        / "threshold"
         / target
     )
 
@@ -259,214 +243,89 @@ def run_threshold_selection(
         exist_ok=True,
     )
 
-    curve.to_csv(
+    table.to_csv(
         output_dir
-        / "threshold_curve.csv",
+        / "threshold_search.csv",
         index=False,
     )
 
-    selected = pd.DataFrame([
-        {
-            "Target": target,
-            "Threshold": threshold,
-            "Objective": "F2",
-            "Beta": 2.0,
-            "Selection_Dataset": (
-                "CALIBRATION"
-            ),
-            "N": len(y),
-            "Events": int(y.sum()),
-        }
-    ])
-
-    selected.to_csv(
-        output_dir
-        / "selected_threshold.csv",
-        index=False,
-    )
-
-    threshold_artifact = {
+    result = {
         "target": target,
-        "threshold": threshold,
-        "objective": "F2",
-        "beta": 2.0,
-        "selection_dataset": (
-            "calibration"
+        "criterion": (
+            "maximize specificity "
+            "subject to sensitivity "
+            f">= {MIN_SENSITIVITY}"
         ),
+        "selected_threshold":
+            threshold,
+        "selected_metrics":
+            selected_metrics,
     }
 
-    model_dir = get_model_dir(
-        target
+    with open(
+        output_dir
+        / "threshold_selection.json",
+        "w",
+        encoding="utf-8",
+    ) as file:
+
+        json.dump(
+            result,
+            file,
+            indent=2,
+        )
+
+    metadata_path = (
+        model_dir
+        / "metadata.json"
     )
 
-    joblib.dump(
-        threshold_artifact,
-        model_dir
-        / "threshold.joblib",
-    )
+    with open(
+        metadata_path,
+        "r",
+        encoding="utf-8",
+    ) as file:
+        metadata = json.load(file)
+
+    metadata["threshold"] = result
+
+    with open(
+        metadata_path,
+        "w",
+        encoding="utf-8",
+    ) as file:
+
+        json.dump(
+            metadata,
+            file,
+            indent=2,
+        )
 
     print(
         f"Selected threshold: "
-        f"{threshold:.4f}"
+        f"{threshold:.6f}"
     )
 
     print(
-        f"Saved -> "
-        f"{model_dir / 'threshold.joblib'}"
+        f"Sensitivity: "
+        f"{selected_metrics['sensitivity']:.4f}"
     )
 
-    return threshold
-
-
-def evaluate_selected_threshold_on_test(
-    target: str,
-):
-
-    threshold_path = (
-        get_model_dir(target)
-        / "threshold.joblib"
-    )
-
-    calibrator_path = (
-        get_model_dir(target)
-        / "calibrator.joblib"
-    )
-
-    if not threshold_path.exists():
-
-        raise FileNotFoundError(
-            f"Threshold artifact not found:\n"
-            f"{threshold_path}"
-        )
-
-    if not calibrator_path.exists():
-
-        raise FileNotFoundError(
-            f"Calibrator artifact not found:\n"
-            f"{calibrator_path}"
-        )
-
-    threshold_artifact = (
-        joblib.load(
-            threshold_path
-        )
-    )
-
-    threshold = float(
-        threshold_artifact[
-            "threshold"
-        ]
-    )
-
-    calibrator = joblib.load(
-        calibrator_path
-    )
-
-    # --------------------------------------------------------
-    # Load TEST using the frozen TRAIN-fitted preprocessor
-    # --------------------------------------------------------
-
-    from src.ml.analysis._common import (
-        prepare_processed_dataset,
-    )
-
-    data = prepare_processed_dataset(
-        "test_final.csv",
-        target,
-        "TEST_THRESHOLD_EVALUATION",
-    )
-
-    calibrated_probability = (
-        calibrator
-        .predict_proba(
-            data["X_processed"]
-        )[:, 1]
-    )
-
-    y_test = (
-        data["y"]
-        .astype(int)
-        .to_numpy()
-    )
-
-    metrics = threshold_metrics(
-        y_test,
-        calibrated_probability,
-        threshold,
-    )
-
-    metrics.update({
-        "Target": target,
-        "N": len(y_test),
-        "Events": int(y_test.sum()),
-    })
-
-    output_dir = (
-        THRESHOLD_ROOT
-        / target
-    )
-
-    pd.DataFrame([
-        metrics
-    ]).to_csv(
-        output_dir
-        / "selected_threshold_test_metrics.csv",
-        index=False,
-    )
-
-    predictions = (
-        data["df"]
-        [
-            [
-                "USUBJID",
-                "CYCLE",
-                target,
-            ]
-        ]
-        .copy()
-    )
-
-    predictions[
-        "CALIBRATED_PROBABILITY"
-    ] = calibrated_probability
-
-    predictions[
-        "PREDICTED_CLASS"
-    ] = (
-        calibrated_probability
-        >= threshold
-    ).astype(int)
-
-    predictions.to_csv(
-        output_dir
-        / "selected_threshold_test_predictions.csv",
-        index=False,
-    )
-
-    print()
     print(
-        f"{target} TEST after "
-        f"calibration + selected threshold"
+        f"Specificity: "
+        f"{selected_metrics['specificity']:.4f}"
     )
-
-    for key, value in metrics.items():
-
-        print(
-            f"{key:25s}: {value}"
-        )
-
-    return metrics
 
 
 def main():
 
-    for target in TARGETS:
-
-        run_threshold_selection(
-            target
-        )
+    for target in (
+        PREDICTION_TARGET_COLUMNS
+    ):
+        run_target(target)
 
 
 if __name__ == "__main__":
     main()
+
 

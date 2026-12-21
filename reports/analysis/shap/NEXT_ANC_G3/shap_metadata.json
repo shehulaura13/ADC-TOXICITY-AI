@@ -1,0 +1,6 @@
+{
+  "target": "NEXT_ANC_G3",
+  "rows_explained": 1000,
+  "explanation_model": "raw frozen XGBoost",
+  "note": "SHAP describes model attribution. It does not establish causality."
+}

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 
@@ -15,7 +15,7 @@ UncertaintyState = Literal[
     "CERTAIN_NEGATIVE",
     "CERTAIN_POSITIVE",
     "AMBIGUOUS",
-    "INVALID",
+    "EMPTY_SET",
 ]
 
 EndpointRiskStatus = Literal[
@@ -27,7 +27,6 @@ EndpointRiskStatus = Literal[
 
 OverallRiskLevel = Literal[
     "LOW",
-    "MODERATE",
     "HIGH",
     "UNCERTAIN",
     "UNAVAILABLE",
@@ -44,28 +43,24 @@ ReviewStatus = Literal[
 @dataclass(frozen=True)
 class EndpointPrediction:
     """
-    Governed output from one endpoint model.
+    Frozen output from one toxicity endpoint.
 
-    This object contains only model/post-processing outputs.
-    It does not contain label-based treatment decisions.
+    Contains model and post-processing outputs only.
+    It does not contain treatment recommendations.
     """
 
     endpoint: EndpointName
 
     raw_probability: float
-
     calibrated_probability: float
 
     threshold: float
-
     predicted_class: int
 
     conformal_set: tuple[int, ...]
-
     uncertainty_state: UncertaintyState
 
     model_version: str
-
     conformal_version: str
 
     coverage_target: float = 0.90
@@ -79,13 +74,12 @@ class EndpointPrediction:
 
         if not 0.0 <= self.calibrated_probability <= 1.0:
             raise ValueError(
-                f"{self.endpoint}: calibrated_probability "
-                "must be in [0,1]."
+                f"{self.endpoint}: calibrated_probability must be in [0,1]."
             )
 
-        if not 0.0 < self.threshold < 1.0:
+        if not 0.0 <= self.threshold <= 1.0:
             raise ValueError(
-                f"{self.endpoint}: threshold must be in (0,1)."
+                f"{self.endpoint}: threshold must be in [0,1]."
             )
 
         if self.predicted_class not in {0, 1}:
@@ -93,9 +87,9 @@ class EndpointPrediction:
                 f"{self.endpoint}: predicted_class must be 0 or 1."
             )
 
-        
-
-        invalid_labels = set(self.conformal_set) - {0, 1}
+        invalid_labels = (
+            set(self.conformal_set) - {0, 1}
+        )
 
         if invalid_labels:
             raise ValueError(
@@ -112,37 +106,28 @@ class EndpointPrediction:
 @dataclass(frozen=True)
 class ClinicalContext:
     """
-    Context available at the time of risk assessment.
+    Observed clinical context at the prediction time.
 
-    These fields are descriptive context only.
-
-    They are intentionally NOT used as hidden clinical decision rules.
-    The future FDA-label decision engine will consume this context
-    separately and will have its own versioned policy.
+    These fields are descriptive context and are not hidden
+    treatment-decision rules.
     """
 
     cycle: int
 
     treatment_given: bool | None = None
-
     dose_delay: bool | None = None
 
     dose_intensity: float | None = None
-
     cumulative_dose: float | None = None
 
     current_anc: float | None = None
-
     current_platelets: float | None = None
 
     current_alt: float | None = None
-
     current_ast: float | None = None
-
     current_bilirubin: float | None = None
 
     previous_max_ctcae: float | None = None
-
     previous_n_ae: int | None = None
 
     data_quality_flags: tuple[str, ...] = ()
@@ -153,15 +138,13 @@ class RiskAssessment:
     """
     Structured Risk Copilot output.
 
-    This is an interpretation/orchestration result, not a treatment order.
+    This is research decision support, not a treatment order.
     """
 
     patient_id: str
-
     cycle: int
 
     overall_risk_level: OverallRiskLevel
-
     review_status: ReviewStatus
 
     endpoint_predictions: tuple[
@@ -178,7 +161,6 @@ class RiskAssessment:
     limitations: tuple[str, ...]
 
     model_version: str
-
     copilot_version: str
 
     intended_use: str = (

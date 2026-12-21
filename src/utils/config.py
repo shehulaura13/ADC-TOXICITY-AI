@@ -5,7 +5,7 @@ from pathlib import Path
 # PROJECT
 # ============================================================
 
-MODEL_VERSION = "v1.2.0"
+MODEL_VERSION = "v1.3.0"
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 

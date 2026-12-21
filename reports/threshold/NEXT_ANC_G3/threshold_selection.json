@@ -1,0 +1,18 @@
+{
+  "target": "NEXT_ANC_G3",
+  "criterion": "maximize specificity subject to sensitivity >= 0.85",
+  "selected_threshold": 0.9965013265609741,
+  "selected_metrics": {
+    "threshold": 0.9965013265609741,
+    "sensitivity": 0.875,
+    "specificity": 1.0,
+    "precision": 1.0,
+    "f1": 0.9333333333333333,
+    "balanced_accuracy": 0.9375,
+    "mcc": 0.9352089191414983,
+    "tn": 2276.0,
+    "fp": 0.0,
+    "fn": 1.0,
+    "tp": 7.0
+  }
+}

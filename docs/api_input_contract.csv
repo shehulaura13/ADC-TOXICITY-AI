@@ -1,0 +1,45 @@
+field,required,nullable,type_and_constraints,role,description
+USUBJID,False,True,"{""anyOf"": [{""minLength"": 1, ""type"": ""string""}, {""type"": ""null""}], ""default"": null}",identifier,
+CYCLE,True,False,"{""minimum"": 0, ""type"": ""integer""}",direct_model_predictor,"Visit index, including delays. Baseline is 0."
+AGE,True,False,"{""maximum"": 120, ""minimum"": 18, ""type"": ""integer""}",direct_model_predictor,"Baseline age, years."
+SEX,True,False,"{""enum"": [""F"", ""M""], ""type"": ""string""}",direct_model_predictor,
+RACE,True,False,"{""enum"": [""WHITE"", ""ASIAN"", ""BLACK"", ""OTHER""], ""type"": ""string""}",direct_model_predictor,
+BMI,True,False,"{""exclusiveMinimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline BMI, kg/m²."
+ECOG,True,True,"{""anyOf"": [{""enum"": [""ZERO"", ""ONE"", ""TWO""], ""type"": ""string""}, {""type"": ""null""}]}",direct_model_predictor,Recorded baseline ECOG category; null if unavailable.
+PRIOR_LINES,True,False,"{""minimum"": 0, ""type"": ""integer""}",direct_model_predictor,
+PRIOR_ANTHRACYCLINE,True,False,"{""enum"": [""YES"", ""NO""], ""type"": ""string""}",direct_model_predictor,
+LIVER_METS,True,False,"{""enum"": [""YES"", ""NO""], ""type"": ""string""}",direct_model_predictor,
+LUNG_METS,True,False,"{""enum"": [""YES"", ""NO""], ""type"": ""string""}",direct_model_predictor,
+BONE_METS,True,False,"{""enum"": [""YES"", ""NO""], ""type"": ""string""}",direct_model_predictor,
+BRAIN_METS,True,False,"{""enum"": [""YES"", ""NO""], ""type"": ""string""}",direct_model_predictor,
+ALTBL,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline ALT, U/L."
+ASTBL,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline AST, U/L."
+ALBBL,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline albumin, g/dL."
+ALPBL,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline ALP, U/L."
+BILIBL,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline total bilirubin, mg/dL."
+ANCBL,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline ANC, 10^9/L."
+PLTBL,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline platelet count, 10^9/L."
+LVEFBL,True,False,"{""maximum"": 100, ""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Baseline LVEF, %."
+ALB,True,True,"{""anyOf"": [{""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"Albumin, g/dL."
+ALP,True,True,"{""anyOf"": [{""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"ALP, U/L."
+ALT,True,True,"{""anyOf"": [{""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"ALT, U/L."
+ANC,True,True,"{""anyOf"": [{""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"ANC, 10^9/L."
+AST,True,True,"{""anyOf"": [{""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"AST, U/L."
+BILI,True,True,"{""anyOf"": [{""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"Total bilirubin, mg/dL."
+HGB,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Hemoglobin, g/dL."
+PLAT,True,True,"{""anyOf"": [{""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"Platelet count, 10^9/L."
+LVEF,True,True,"{""anyOf"": [{""maximum"": 100, ""minimum"": 0, ""type"": ""number""}, {""type"": ""null""}]}",direct_model_predictor,"LVEF, %."
+EXDOSEKG,True,False,"{""minimum"": 0, ""type"": ""number""}",direct_model_predictor,"Administered dose at this visit, mg/kg."
+TREATMENT_GIVEN,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",direct_model_predictor,1 if treatment was administered at this visit; otherwise 0.
+DOSE_DELAY,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",direct_model_predictor,1 if this visit was a treatment delay; otherwise 0.
+DISCONTINUE,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",scope_check,1 if treatment was discontinued at this visit; otherwise 0.
+COMPLETED,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",scope_check,1 if treatment was completed at this visit; otherwise 0.
+ANY_G3,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",historical_feature_input,1 if any documented grade >=3 AE is recorded at this visit; otherwise 0.
+ANC_G3,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",historical_feature_input,1 if grade >=3 neutropenia is recorded at this visit; otherwise 0.
+PLT_G3,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",historical_feature_input,1 if grade >=3 thrombocytopenia is recorded at this visit; otherwise 0.
+LIVER_G3,True,False,"{""maximum"": 1, ""minimum"": 0, ""type"": ""integer""}",historical_feature_input,1 if grade >=3 liver toxicity is recorded at this visit; otherwise 0.
+MAX_CTCAE,True,False,"{""maximum"": 5, ""minimum"": 0, ""type"": ""integer""}",historical_feature_input,Highest documented AE grade at this visit; 0 if no AE is recorded.
+N_AE,True,False,"{""minimum"": 0, ""type"": ""integer""}",historical_feature_input,"Number of documented AE records at this visit, all grades; 0 if none."
+SYMPTOMATIC_CHF,False,True,"{""anyOf"": [{""type"": ""boolean""}, {""type"": ""null""}], ""default"": null}",label_context,Context only; no CHF rule is implemented.
+CONFIRMED_DILI,False,True,"{""anyOf"": [{""type"": ""boolean""}, {""type"": ""null""}], ""default"": null}",label_context,Documented confirmed DILI; null if unknown.
+CONFIRMED_NRH,False,True,"{""anyOf"": [{""type"": ""boolean""}, {""type"": ""null""}], ""default"": null}",label_context,Context only; no NRH rule is implemented.

@@ -1,0 +1,4 @@
+# Preserve bytes of frozen artifacts and data across Windows/Linux checkouts.
+models/** -text
+data/** -text
+reports/** -text

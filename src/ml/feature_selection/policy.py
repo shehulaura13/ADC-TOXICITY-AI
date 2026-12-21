@@ -179,6 +179,12 @@ REDUNDANT = {
     "DOSE_PCT_CHANGE",
 }
 
+LABEL_CONTEXT_ONLY = {
+    "SYMPTOMATIC_CHF",
+    "CONFIRMED_DILI",
+    "CONFIRMED_NRH",
+}
+
 # Generated exploratory features that are not included
 # in the proposed primary-model configuration.
 
@@ -245,6 +251,11 @@ def feature_decision(column: str) -> FeatureDecision:
         )
 
     exclusions = [
+        (
+            LABEL_CONTEXT_ONLY,
+            "label_context",
+            "Observed context for the separate label-rule layer.",
+        ),
         (
             PREDICTION_TARGET_COLUMNS,
             "target",
@@ -375,7 +386,7 @@ def build_feature_policy_report(
 
 def save_feature_policy_report() -> None:
 
-    
+
     df = pd.read_csv(ML_DATA / "train_features.csv")
 
     report = build_feature_policy_report(df)
@@ -397,4 +408,7 @@ def save_feature_policy_report() -> None:
 
 if __name__ == "__main__":
     save_feature_policy_report()
+
+
+
 
