@@ -1,300 +1,141 @@
-from __future__ import annotations
+"""Apply the approved predictor schema to all data partitions."""
 
 import pandas as pd
 
+from src.ml.feature_selection.policy import predictor_columns
 from src.utils.config import ML_DATA
+from src.utils.constants import PREDICTION_TARGET_COLUMNS
 
 
-# ============================================================
-# V1 TARGETS
-# ============================================================
+SPLIT_FILES = {
+    "TRAIN": (
+        "train_features.csv",
+        "train_final.csv",
+    ),
+    "CALIBRATION": (
+        "calibration_features.csv",
+        "calibration_final.csv",
+    ),
+    "TEST": (
+        "test_features.csv",
+        "test_final.csv",
+    ),
+}
 
-TARGET_COLUMNS = [
-    "NEXT_ANY_G3",
-    "NEXT_ANC_G3",
-    "NEXT_PLT_G3",
-    "NEXT_LIVER_G3",
+TRACEABILITY_COLUMNS = [
+    "USUBJID",
+    "CYCLE",
+    "VISIT",
+    "VISIT_DATE",
+    "TARGET_CYCLE",
 ]
 
 
-# ============================================================
-# COLUMNS REMOVED FROM MODEL DATASET
-#
-# IMPORTANT:
-# TARGETS ARE NOT HERE.
-# They remain in train_final.csv / calibration_final.csv /
-# test_final.csv and are separated later into X and y.
-# ============================================================
+def select_final_columns(df: pd.DataFrame) -> pd.DataFrame:
 
-DROP_COLUMNS = {
+    predictors = predictor_columns(df)
 
-    # --------------------------------------------------------
-    # Administrative
-    # --------------------------------------------------------
-
-    "DSDECOD",
-    "DSTERM",
-    "DISCONTINUE",
-    "COMPLETED",
-
-    # --------------------------------------------------------
-    # Current-cycle toxicity
-    # --------------------------------------------------------
-
-    "ANY_G3",
-    "ANC_G3",
-    "PLT_G3",
-    "LIVER_G3",
-
-    # --------------------------------------------------------
-    # Unsupported V2 endpoints
-    # --------------------------------------------------------
-
-    "CARDIAC_G3",
-    "OTHER_G3",
-
-    "NEXT_CARDIAC_G3",
-    "NEXT_OTHER_G3",
-
-    "PREV_CARDIAC_G3",
-    "PREV_OTHER_G3",
-
-    "CONSEC_CARDIAC_G3",
-    "CONSEC_OTHER_G3",
-
-    "N_CARDIAC_G3",
-    "N_OTHER_G3",
-
-    "CARDIAC_G3_LAST3",
-    "OTHER_G3_LAST3",
-
-    "TIME_SINCE_CARDIAC_G3",
-    "TIME_SINCE_OTHER_G3",
-
-    # --------------------------------------------------------
-    # Imaging / progression variables
-    #
-    # V1 does not use these as predictors.
-    # --------------------------------------------------------
-
-    "PD_FLAG",
-    "ORR_FLAG",
-    "RECIST_RESPONSE",
-    "RECIST_RESPONSE_STD",
-    "PCT_CHANGE_FROM_BASELINE",
-
-}
-
-
-# ============================================================
-# FUTURE-TREATMENT VARIABLES
-#
-# These are not appropriate as predictors if they describe
-# the treatment decision AFTER the prediction point.
-#
-# IMPORTANT:
-# Current-cycle EXDOSE / EXDOSEKG are NOT removed.
-# They describe treatment actually received in the current
-# cycle and can be used to predict the next-cycle outcome.
-# ============================================================
-
-FUTURE_TREATMENT_COLUMNS = {
-
-    "NEXT_DOSE",
-    "NEXT_EXDOSE",
-    "NEXT_EXDOSEKG",
-    "NEXT_DOSE_CHANGE",
-    "NEXT_DOSE_PCT_CHANGE",
-    "NEXT_DOSE_DELAY",
-    "NEXT_EXDELAY",
-    "NEXT_EXREDUCE",
-    "NEXT_EXDISC",
-
-}
-
-
-def get_existing(
-    columns: set[str],
-    df: pd.DataFrame,
-) -> set[str]:
-
-    return {
-        col
-        for col in columns
-        if col in df.columns
-    }
-
-
-def select_features(
-    df: pd.DataFrame,
-    dataset_name: str,
-) -> pd.DataFrame:
-
-    df = df.copy()
-
-    print("=" * 70)
-    print(
-        f"FEATURE SELECTION: {dataset_name}"
-    )
-    print("=" * 70)
-
-    to_drop = (
-        get_existing(
-            DROP_COLUMNS,
-            df,
-        )
-        |
-        get_existing(
-            FUTURE_TREATMENT_COLUMNS,
-            df,
-        )
+    missing = (
+        set(PREDICTION_TARGET_COLUMNS)
+        - set(df.columns)
     )
 
-    # --------------------------------------------------------
-    # NEVER drop the four V1 targets here.
-    # --------------------------------------------------------
-
-    to_drop -= set(TARGET_COLUMNS)
-
-    print(
-        f"Columns before selection: "
-        f"{df.shape[1]}"
-    )
-
-    print(
-        f"Columns being removed: "
-        f"{len(to_drop)}"
-    )
-
-    for col in sorted(to_drop):
-        print(
-            f"  DROP: {col}"
+    if missing:
+        raise ValueError(
+            f"Missing targets: {sorted(missing)}"
         )
 
-    selected = df.drop(
-        columns=list(to_drop),
-        errors="ignore",
-    )
-
-    # --------------------------------------------------------
-    # Verify targets remain
-    # --------------------------------------------------------
-
-    missing_targets = [
-        target
-        for target in TARGET_COLUMNS
-        if target not in selected.columns
+    traceability = [
+        column
+        for column in TRACEABILITY_COLUMNS
+        if column in df.columns
+        and column not in predictors
     ]
 
-    if missing_targets:
-
-        raise ValueError(
-            f"{dataset_name}: target columns "
-            f"were lost during feature selection: "
-            f"{missing_targets}"
-        )
-
-    # --------------------------------------------------------
-    # Preserve cycle 0 baseline
-    # --------------------------------------------------------
-
-    if "CYCLE" not in selected.columns:
-
-        raise ValueError(
-            f"{dataset_name}: CYCLE missing."
-        )
-
-    print(
-        f"Cycle range preserved: "
-        f"{selected['CYCLE'].min()} -> "
-        f"{selected['CYCLE'].max()}"
+    columns = (
+        traceability
+        + predictors
+        + list(PREDICTION_TARGET_COLUMNS)
     )
 
-    if selected["CYCLE"].min() != 0:
-
-        raise ValueError(
-            f"{dataset_name}: CYCLE 0 baseline "
-            "is missing."
-        )
-
-    print(
-        f"Columns after selection: "
-        f"{selected.shape[1]}"
-    )
-
-    return selected
+    return df[columns].copy()
 
 
-def build_final_datasets():
+def build_final_datasets() -> None:
 
-    print("=" * 70)
-    print("FINAL FEATURE SELECTION PIPELINE")
-    print("=" * 70)
+    outputs = {}
 
-    inputs = {
-        "TRAIN": ML_DATA / "train_features.csv",
-        "CALIBRATION": (
-            ML_DATA / "calibration_features.csv"
-        ),
-        "TEST": ML_DATA / "test_features.csv",
+    # Load and validate every partition before saving.
+
+    for name, (source, _) in SPLIT_FILES.items():
+
+        df = pd.read_csv(ML_DATA / source)
+
+        if df["USUBJID"].isna().any():
+            raise ValueError(
+                f"{name}: missing patient identifiers."
+            )
+
+        if df.duplicated(["USUBJID", "CYCLE"]).any():
+            raise ValueError(
+                f"{name}: duplicate patient-cycle rows."
+            )
+
+        result = select_final_columns(df)
+
+        for target in PREDICTION_TARGET_COLUMNS:
+            if not result[target].isin([0, 1]).all():
+                raise ValueError(
+                    f"{name}: invalid target {target}."
+                )
+
+        outputs[name] = result
+
+    # Every partition must have the same column schema.
+
+    expected_schema = outputs["TRAIN"].columns.tolist()
+
+    for name, df in outputs.items():
+        if df.columns.tolist() != expected_schema:
+            raise ValueError(
+                f"{name}: feature schema differs from TRAIN."
+            )
+
+    # Patients must never cross partitions.
+
+    patient_sets = {
+        name: set(df["USUBJID"])
+        for name, df in outputs.items()
     }
 
-    outputs = {
-        "TRAIN": ML_DATA / "train_final.csv",
-        "CALIBRATION": (
-            ML_DATA / "calibration_final.csv"
-        ),
-        "TEST": ML_DATA / "test_final.csv",
-    }
+    names = list(patient_sets)
 
-    final = {}
+    for i, left in enumerate(names):
+        for right in names[i + 1:]:
+            overlap = patient_sets[left] & patient_sets[right]
 
-    for name in [
-        "TRAIN",
-        "CALIBRATION",
-        "TEST",
-    ]:
+            if overlap:
+                raise ValueError(
+                    f"Patient overlap: {left} vs {right}"
+                )
 
-        print()
-        print(
-            f"Loading {name}..."
-        )
+    # Save only after all checks pass.
 
-        df = pd.read_csv(
-            inputs[name]
-        )
+    for name, (_, destination) in SPLIT_FILES.items():
 
-        selected = select_features(
-            df,
-            dataset_name=name,
-        )
+        df = outputs[name]
 
-        selected.to_csv(
-            outputs[name],
+        df.to_csv(
+            ML_DATA / destination,
             index=False,
         )
 
         print(
-            f"Saved -> {outputs[name]}"
+            f"{name}: {len(df):,} rows, "
+            f"{df['USUBJID'].nunique()} patients"
         )
-
-        final[name] = selected
-
-    print()
-    print("=" * 70)
-    print("FINAL FEATURE SELECTION COMPLETE")
-    print("=" * 70)
-
-    for name, df in final.items():
-
-        print(
-            f"{name:<12}: {df.shape}"
-        )
-
-    return final
 
 
 if __name__ == "__main__":
     build_final_datasets()
-
 

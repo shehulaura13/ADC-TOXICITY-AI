@@ -1,35 +1,9 @@
-"""
-SDTM DM Builder
-
-Purpose
--------
-Create the SDTM Demographics (DM) domain.
-
-Input
------
-List[Patient]
-
-Output
-------
-pandas.DataFrame
-
-One row
--------
-One patient.
-
-Traceability
-------------
-Patient.demographics -> DM
-"""
 
 from __future__ import annotations
-
 import pandas as pd
-
 from SIMULATED_DATASET.patient import Patient
 from src.sdtm.validators.dm_validator import validate_dm
 from src.utils.config import SDTM_DATA
-
 from src.utils.config import (
     STUDYID,
     SITEID,

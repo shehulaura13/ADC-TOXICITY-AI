@@ -1,61 +1,91 @@
-
 from pathlib import Path
 
-MODEL_VERSION = "v1.0.0"
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+# ============================================================
+# PROJECT
+# ============================================================
 
-DATA_DIR = PROJECT_ROOT/"data"
-SDTM_DATA = DATA_DIR/"sdtm"
-ADAM_DATA = DATA_DIR/"adam"
-ML_DATA = DATA_DIR/"ml"
+MODEL_VERSION = "v1.3.0"
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+# ============================================================
+# DATA
+# ============================================================
+
+DATA_DIR = PROJECT_ROOT / "data"
+
+SDTM_DATA = DATA_DIR / "sdtm"
+ADAM_DATA = DATA_DIR / "adam"
+ML_DATA = DATA_DIR / "ml"
+
+
+# ============================================================
+# MODELS
+# ============================================================
+
 MODEL_DIR = PROJECT_ROOT / "models"
-CURRENT_MODEL_DIR = MODEL_DIR / MODEL_VERSION
+
+CURRENT_MODEL_DIR = (
+    MODEL_DIR / MODEL_VERSION
+)
+
+
+# ============================================================
+# REPORTS
+# ============================================================
 
 REPORTS_DIR = PROJECT_ROOT / "reports"
+
+DATA_QUALITY_REPORTS = (
+    REPORTS_DIR / "data_quality"
+)
+
 EDA_REPORTS = REPORTS_DIR / "eda"
 EDA_FIGURES = EDA_REPORTS / "figures"
 EDA_TABLES = EDA_REPORTS / "tables"
+
 TRAINING_REPORTS = REPORTS_DIR / "training"
-FEATURE_VALIDATION_REPORTS = TRAINING_REPORTS / "feature_validation"
-PREPROCESSING_REPORTS = REPORTS_DIR / "preprocessing"
-FEATURE_IMPORTANCE_REPORTS = REPORTS_DIR / "feature_importance"
-FEATURE_IMPORTANCE_PLOTS = REPORTS_DIR / "feature_importance_plots"
+
+PREPROCESSING_REPORTS = (
+    REPORTS_DIR / "preprocessing"
+)
+
+FEATURE_IMPORTANCE_REPORTS = (
+    REPORTS_DIR / "feature_importance"
+)
+
+FEATURE_IMPORTANCE_PLOTS = (
+    REPORTS_DIR / "feature_importance_plots"
+)
+
 SHAP_REPORTS = REPORTS_DIR / "shap"
-CALIBRATION_REPORTS = REPORTS_DIR / "calibration"
-THRESHOLD_REPORTS = REPORTS_DIR / "threshold"
+
+CALIBRATION_REPORTS = (
+    REPORTS_DIR / "calibration"
+)
+
+THRESHOLD_REPORTS = (
+    REPORTS_DIR / "threshold"
+)
+
 ERROR_ANALYSIS_REPORTS = (
-    REPORTS_DIR /
-    "error_analysis"
+    REPORTS_DIR / "error_analysis"
 )
+
 SUBGROUP_REPORTS = (
-    REPORTS_DIR /
-    "subgroup_analysis"
+    REPORTS_DIR / "subgroup_analysis"
 )
 
 
+# ============================================================
+# REPRODUCIBILITY
+# ============================================================
 
-for directory in [
-    DATA_DIR,
-    SDTM_DATA,
-    ADAM_DATA,
-    ML_DATA,
-    MODEL_DIR,
-    CURRENT_MODEL_DIR,
-    REPORTS_DIR,
-    EDA_REPORTS,
-    EDA_FIGURES,
-    EDA_TABLES,
-    TRAINING_REPORTS,
-    FEATURE_VALIDATION_REPORTS,
-    PREPROCESSING_REPORTS,
-    FEATURE_IMPORTANCE_REPORTS,
-    FEATURE_IMPORTANCE_PLOTS,
-    SHAP_REPORTS,
-    ERROR_ANALYSIS_REPORTS,
-    SUBGROUP_REPORTS,
-]:
-    directory.mkdir(parents=True, exist_ok=True)
+RANDOM_SEED = 42
+
+
 
 
 

@@ -1,0 +1,18 @@
+{
+  "target": "NEXT_ANY_G3",
+  "criterion": "maximize specificity subject to sensitivity >= 0.85",
+  "selected_threshold": 0.8217306727345732,
+  "selected_metrics": {
+    "threshold": 0.8217306727345732,
+    "sensitivity": 0.971830985915493,
+    "specificity": 0.9981924988703118,
+    "precision": 0.9452054794520548,
+    "f1": 0.9583333333333334,
+    "balanced_accuracy": 0.9850117423929023,
+    "mcc": 0.9570757863128957,
+    "tn": 2209.0,
+    "fp": 4.0,
+    "fn": 2.0,
+    "tp": 69.0
+  }
+}

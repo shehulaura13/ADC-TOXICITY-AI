@@ -26,8 +26,7 @@ def derive_vs(vs):
 
     })
 
-    print(vs.columns.tolist())
-    print(vs.head())
+   
 
     return vs[
         [

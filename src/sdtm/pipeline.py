@@ -9,6 +9,7 @@ from src.sdtm.mh import generate_mh
 from src.sdtm.vs import generate_vs
 from src.sdtm.eg import generate_eg
 from src.sdtm.rs import generate_rs
+from src.sdtm.validators.sdtm_validator import validate_sdtm_package
 
 
 
@@ -20,37 +21,49 @@ def main():
 
     print("Generating DM...")
 
-    generate_dm(patients)
+    dm = generate_dm(patients)
 
     print("Generating LB...")
 
-    generate_lb(patients)
+    lb = generate_lb(patients)
 
     print("Generating EX...")
 
-    generate_ex(patients)
+    ex = generate_ex(patients)
 
     print("Generating DS...")
 
-    generate_ds(patients)
+    ds = generate_ds(patients)
 
     print("Generating AE...")
 
-    generate_ae(patients)
+    ae = generate_ae(patients)
 
     print("Generating MH...")
 
-    generate_mh(patients)
+    mh = generate_mh(patients)
 
     print("Generating VS...")
-    generate_vs(patients)
+    vs = generate_vs(patients)
 
     print("Generating EG...")
-    generate_eg(patients)
+    eg = generate_eg(patients)
 
   
     print("Generating RS...")
-    generate_rs(patients)
+    rs = generate_rs(patients)
+
+    validate_sdtm_package(dm=dm,
+                          lb=lb,
+                          ae=ae,
+                          ex=ex,
+                          ds=ds,
+                          eg=eg,
+                          rs=rs,
+                          vs=vs,
+                          mh=mh,)
+
+
 
     print("SDTM generation complete.")
 

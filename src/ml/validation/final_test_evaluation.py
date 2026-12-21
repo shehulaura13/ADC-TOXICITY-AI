@@ -1,806 +1,277 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-
-from sklearn.calibration import calibration_curve
 
 from sklearn.metrics import (
     average_precision_score,
-    balanced_accuracy_score,
+    roc_auc_score,
     brier_score_loss,
-    confusion_matrix,
-    f1_score,
     log_loss,
-    matthews_corrcoef,
+    confusion_matrix,
     precision_score,
     recall_score,
-    roc_auc_score,
-    roc_curve,
-    precision_recall_curve,
-)
-
-from src.ml.analysis._common import (
-    TARGETS,
-    get_model_dir,
-    prepare_processed_dataset,
+    f1_score,
+    balanced_accuracy_score,
+    matthews_corrcoef,
 )
 
 from src.utils.config import (
-    MODEL_VERSION,
-    ML_DATA,
     REPORTS_DIR,
+    MODEL_VERSION,
+)
+
+from src.utils.constants import (
+    PREDICTION_TARGET_COLUMNS,
+)
+
+from src.ml.training.frozen_preparation import (
+    prepare_frozen_holdout,
 )
 
 
-# ============================================================
-# CONFIG
-# ============================================================
-
-FINAL_TEST_REPORTS = (
-    REPORTS_DIR
-    / "final_test"
-)
-
-FINAL_TEST_DATA = (
-    ML_DATA
-    / "final_test"
-)
-
-
-# ============================================================
-# SAFE METRICS
-# ============================================================
-
-def safe_roc_auc(
-    y_true,
-    probabilities,
+def classification_metrics(
+    y,
+    pred,
 ):
-    if len(np.unique(y_true)) < 2:
-        return np.nan
 
-    return float(
-        roc_auc_score(
-            y_true,
-            probabilities,
+    tn, fp, fn, tp = (
+        confusion_matrix(
+            y,
+            pred,
+            labels=[0, 1],
         )
+        .ravel()
     )
-
-
-def safe_pr_auc(
-    y_true,
-    probabilities,
-):
-    if np.sum(y_true) == 0:
-        return np.nan
-
-    return float(
-        average_precision_score(
-            y_true,
-            probabilities,
-        )
-    )
-
-
-# ============================================================
-# FINAL TEST METRICS
-# ============================================================
-
-def calculate_final_test_metrics(
-    y_true,
-    raw_probability,
-    calibrated_probability,
-    threshold,
-):
-    """
-    Calculate final locked-test metrics.
-
-    IMPORTANT:
-        - threshold comes from CALIBRATION
-        - calibrator was fitted on CALIBRATION
-        - TEST is only evaluated here
-    """
-
-    y_true = np.asarray(
-        y_true,
-        dtype=int,
-    )
-
-    raw_probability = np.asarray(
-        raw_probability,
-        dtype=float,
-    )
-
-    calibrated_probability = np.asarray(
-        calibrated_probability,
-        dtype=float,
-    )
-
-    y_pred = (
-        calibrated_probability >= threshold
-    ).astype(int)
-
-    tn, fp, fn, tp = confusion_matrix(
-        y_true,
-        y_pred,
-        labels=[0, 1],
-    ).ravel()
 
     specificity = (
         tn / (tn + fp)
-        if (tn + fp) > 0
-        else np.nan
+        if tn + fp
+        else 0.0
     )
 
-    metrics = {
-        # ----------------------------------------------------
-        # Dataset
-        # ----------------------------------------------------
-
-        "N": int(len(y_true)),
-
-        "Positive": int(
-            y_true.sum()
-        ),
-
-        "Prevalence": float(
-            y_true.mean()
-        ),
-
-        # ----------------------------------------------------
-        # Discrimination
-        # ----------------------------------------------------
-
-        "Raw_PR_AUC": safe_pr_auc(
-            y_true,
-            raw_probability,
-        ),
-
-        "Calibrated_PR_AUC": safe_pr_auc(
-            y_true,
-            calibrated_probability,
-        ),
-
-        "Raw_ROC_AUC": safe_roc_auc(
-            y_true,
-            raw_probability,
-        ),
-
-        "Calibrated_ROC_AUC": safe_roc_auc(
-            y_true,
-            calibrated_probability,
-        ),
-
-        # ----------------------------------------------------
-        # Probability quality
-        # ----------------------------------------------------
-
-        "Raw_Brier": float(
-            brier_score_loss(
-                y_true,
-                raw_probability,
-            )
-        ),
-
-        "Calibrated_Brier": float(
-            brier_score_loss(
-                y_true,
-                calibrated_probability,
-            )
-        ),
-
-        "Raw_Log_Loss": float(
-            log_loss(
-                y_true,
-                np.clip(
-                    raw_probability,
-                    1e-6,
-                    1 - 1e-6,
-                ),
-                labels=[0, 1],
-            )
-        ),
-
-        "Calibrated_Log_Loss": float(
-            log_loss(
-                y_true,
-                np.clip(
-                    calibrated_probability,
-                    1e-6,
-                    1 - 1e-6,
-                ),
-                labels=[0, 1],
-            )
-        ),
-
-        # ----------------------------------------------------
-        # Classification at SELECTED threshold
-        # ----------------------------------------------------
-
-        "Threshold": float(
-            threshold
-        ),
-
-        "Precision": float(
+    return {
+        "precision": float(
             precision_score(
-                y_true,
-                y_pred,
+                y,
+                pred,
                 zero_division=0,
             )
         ),
-
-        "Recall_Sensitivity": float(
+        "recall": float(
             recall_score(
-                y_true,
-                y_pred,
+                y,
+                pred,
                 zero_division=0,
             )
         ),
-
-        "Specificity": float(
+        "specificity": float(
             specificity
         ),
-
-        "F1": float(
+        "f1": float(
             f1_score(
-                y_true,
-                y_pred,
+                y,
+                pred,
                 zero_division=0,
             )
         ),
-
-        "Balanced_Accuracy": float(
+        "balanced_accuracy": float(
             balanced_accuracy_score(
-                y_true,
-                y_pred,
+                y,
+                pred,
             )
         ),
-
-        "MCC": float(
+        "mcc": float(
             matthews_corrcoef(
-                y_true,
-                y_pred,
+                y,
+                pred,
             )
         ),
-
-        # ----------------------------------------------------
-        # Confusion matrix
-        # ----------------------------------------------------
-
-        "TN": int(tn),
-        "FP": int(fp),
-        "FN": int(fn),
-        "TP": int(tp),
+        "tn": int(tn),
+        "fp": int(fp),
+        "fn": int(fn),
+        "tp": int(tp),
     }
 
-    return metrics
 
-
-# ============================================================
-# ROC PLOT
-# ============================================================
-
-def save_roc_plot(
-    y_true,
-    raw_probability,
-    calibrated_probability,
-    output_path,
-    target,
+def conformal_metrics(
+    y,
+    prediction_sets,
 ):
-    plt.figure(
-        figsize=(8, 6)
+
+    sets = np.asarray(
+        prediction_sets,
+        dtype=bool,
     )
 
-    fpr_raw, tpr_raw, _ = roc_curve(
-        y_true,
-        raw_probability,
-    )
+    if sets.ndim == 3:
+        sets = sets[:, :, 0]
 
-    fpr_cal, tpr_cal, _ = roc_curve(
-        y_true,
-        calibrated_probability,
-    )
-
-    auc_raw = safe_roc_auc(
-        y_true,
-        raw_probability,
-    )
-
-    auc_cal = safe_roc_auc(
-        y_true,
-        calibrated_probability,
-    )
-
-    plt.plot(
-        fpr_raw,
-        tpr_raw,
-        label=f"Raw probability (AUC={auc_raw:.3f})",
-    )
-
-    plt.plot(
-        fpr_cal,
-        tpr_cal,
-        label=f"Calibrated probability (AUC={auc_cal:.3f})",
-    )
-
-    plt.plot(
-        [0, 1],
-        [0, 1],
-        linestyle="--",
-        label="Chance",
-    )
-
-    plt.xlabel(
-        "False positive rate"
-    )
-
-    plt.ylabel(
-        "True positive rate"
-    )
-
-    plt.title(
-        f"ROC Curve | {target}"
-    )
-
-    plt.legend()
-
-    plt.tight_layout()
-
-    plt.savefig(
-        output_path,
-        dpi=300,
-        bbox_inches="tight",
-    )
-
-    plt.close()
-
-
-# ============================================================
-# PRECISION-RECALL PLOT
-# ============================================================
-
-def save_pr_plot(
-    y_true,
-    raw_probability,
-    calibrated_probability,
-    output_path,
-    target,
-):
-    precision_raw, recall_raw, _ = (
-        precision_recall_curve(
-            y_true,
-            raw_probability,
+    if sets.shape[1] != 2:
+        raise ValueError(
+            "Expected binary conformal sets."
         )
-    )
 
-    precision_cal, recall_cal, _ = (
-        precision_recall_curve(
-            y_true,
-            calibrated_probability,
+    covered = np.array([
+        bool(
+            sets[i, int(label)]
         )
+        for i, label
+        in enumerate(y)
+    ])
+
+    set_size = (
+        sets.sum(axis=1)
     )
 
-    pr_raw = safe_pr_auc(
-        y_true,
-        raw_probability,
-    )
-
-    pr_cal = safe_pr_auc(
-        y_true,
-        calibrated_probability,
-    )
-
-    prevalence = y_true.mean()
-
-    plt.figure(
-        figsize=(8, 6)
-    )
-
-    plt.plot(
-        recall_raw,
-        precision_raw,
-        label=f"Raw probability (AP={pr_raw:.3f})",
-    )
-
-    plt.plot(
-        recall_cal,
-        precision_cal,
-        label=f"Calibrated probability (AP={pr_cal:.3f})",
-    )
-
-    plt.axhline(
-        prevalence,
-        linestyle="--",
-        label=f"Prevalence ({prevalence:.3f})",
-    )
-
-    plt.xlabel(
-        "Recall"
-    )
-
-    plt.ylabel(
-        "Precision"
-    )
-
-    plt.title(
-        f"Precision-Recall Curve | {target}"
-    )
-
-    plt.legend()
-
-    plt.tight_layout()
-
-    plt.savefig(
-        output_path,
-        dpi=300,
-        bbox_inches="tight",
-    )
-
-    plt.close()
+    return {
+        "target_coverage": 0.90,
+        "empirical_coverage": float(
+            covered.mean()
+        ),
+        "coverage_error": float(
+            covered.mean()
+            - 0.90
+        ),
+        "mean_set_size": float(
+            set_size.mean()
+        ),
+        "empty_set_rate": float(
+            np.mean(
+                set_size == 0
+            )
+        ),
+        "singleton_rate": float(
+            np.mean(
+                set_size == 1
+            )
+        ),
+        "ambiguous_rate": float(
+            np.mean(
+                set_size == 2
+            )
+        ),
+    }
 
 
-# ============================================================
-# CALIBRATION PLOT
-# ============================================================
-
-def save_final_calibration_plot(
-    y_true,
-    raw_probability,
-    calibrated_probability,
-    output_path,
-    target,
+def decode_state(
+    prediction_sets,
 ):
-    fraction_raw, mean_raw = (
-        calibration_curve(
-            y_true,
-            raw_probability,
-            n_bins=10,
-            strategy="quantile",
-        )
+
+    sets = np.asarray(
+        prediction_sets,
+        dtype=bool,
     )
 
-    fraction_cal, mean_cal = (
-        calibration_curve(
-            y_true,
-            calibrated_probability,
-            n_bins=10,
-            strategy="quantile",
-        )
-    )
+    if sets.ndim == 3:
+        sets = sets[:, :, 0]
 
-    plt.figure(
-        figsize=(8, 6)
-    )
+    states = []
 
-    plt.plot(
-        mean_raw,
-        fraction_raw,
-        marker="o",
-        label="Raw",
-    )
+    for row in sets:
 
-    plt.plot(
-        mean_cal,
-        fraction_cal,
-        marker="o",
-        label="Calibrated",
-    )
+        included = np.flatnonzero(
+            row
+        ).tolist()
 
-    plt.plot(
-        [0, 1],
-        [0, 1],
-        linestyle="--",
-        label="Perfect calibration",
-    )
-
-    plt.xlabel(
-        "Mean predicted probability"
-    )
-
-    plt.ylabel(
-        "Observed event rate"
-    )
-
-    plt.title(
-        f"Final Test Calibration | {target}"
-    )
-
-    plt.legend()
-
-    plt.tight_layout()
-
-    plt.savefig(
-        output_path,
-        dpi=300,
-        bbox_inches="tight",
-    )
-
-    plt.close()
-
-
-# ============================================================
-# PROBABILITY DISTRIBUTION
-# ============================================================
-
-def save_probability_distribution(
-    y_true,
-    calibrated_probability,
-    threshold,
-    output_path,
-    target,
-):
-    plt.figure(
-        figsize=(8, 6)
-    )
-
-    plt.hist(
-        calibrated_probability[
-            y_true == 0
-        ],
-        bins=30,
-        alpha=0.6,
-        label="Observed non-event",
-    )
-
-    plt.hist(
-        calibrated_probability[
-            y_true == 1
-        ],
-        bins=30,
-        alpha=0.6,
-        label="Observed event",
-    )
-
-    plt.axvline(
-        threshold,
-        linestyle="--",
-        label=f"Selected threshold ({threshold:.3f})",
-    )
-
-    plt.xlabel(
-        "Calibrated predicted probability"
-    )
-
-    plt.ylabel(
-        "Number of observations"
-    )
-
-    plt.title(
-        f"Final Test Probability Distribution | {target}"
-    )
-
-    plt.legend()
-
-    plt.tight_layout()
-
-    plt.savefig(
-        output_path,
-        dpi=300,
-        bbox_inches="tight",
-    )
-
-    plt.close()
-
-
-# ============================================================
-# CONFUSION MATRIX
-# ============================================================
-
-def save_confusion_matrix(
-    y_true,
-    calibrated_probability,
-    threshold,
-    output_path,
-    target,
-):
-    y_pred = (
-        calibrated_probability >= threshold
-    ).astype(int)
-
-    cm = confusion_matrix(
-        y_true,
-        y_pred,
-        labels=[0, 1],
-    )
-
-    plt.figure(
-        figsize=(6, 5)
-    )
-
-    plt.imshow(cm)
-
-    plt.xticks(
-        [0, 1],
-        ["Predicted 0", "Predicted 1"],
-    )
-
-    plt.yticks(
-        [0, 1],
-        ["True 0", "True 1"],
-    )
-
-    plt.xlabel(
-        "Prediction"
-    )
-
-    plt.ylabel(
-        "Observed"
-    )
-
-    plt.title(
-        f"Confusion Matrix | {target}"
-    )
-
-    for i in range(2):
-        for j in range(2):
-
-            plt.text(
-                j,
-                i,
-                str(cm[i, j]),
-                ha="center",
-                va="center",
+        if included == []:
+            states.append(
+                "EMPTY_SET"
             )
 
-    plt.tight_layout()
+        elif included == [0]:
+            states.append(
+                "CERTAIN_NEGATIVE"
+            )
 
-    plt.savefig(
-        output_path,
-        dpi=300,
-        bbox_inches="tight",
-    )
+        elif included == [1]:
+            states.append(
+                "CERTAIN_POSITIVE"
+            )
 
-    plt.close()
+        elif included == [0, 1]:
+            states.append(
+                "AMBIGUOUS"
+            )
 
+        else:
+            states.append(
+                "INVALID"
+            )
 
-# ============================================================
-# ONE TARGET
-# ============================================================
+    return states
+
 
 def evaluate_target(
     target: str,
 ):
+
     print()
     print("=" * 80)
     print(
-        f"FINAL LOCKED TEST | {target}"
+        f"LOCKED TEST | {target}"
     )
     print("=" * 80)
 
-    model_dir = get_model_dir(
-        target
+    data = prepare_frozen_holdout(
+        target=target,
+        filename=(
+            "test_observed.csv"
+        ),
+        dataset_name=(
+            "LOCKED_TEST"
+        ),
     )
 
-    # --------------------------------------------------------
-    # Required artifacts
-    # --------------------------------------------------------
+    X = data["X_processed"]
+    y = data["y"]
 
-    model_path = (
-        model_dir
-        / "model.joblib"
+    package = data["package"]
+
+    model_dir = (
+        package["model_dir"]
     )
 
-    calibrator_path = (
+    model = package["model"]
+
+    calibrator = joblib.load(
         model_dir
         / "calibrator.joblib"
     )
 
-    threshold_path = (
-        model_dir
-        / "threshold.joblib"
-    )
-
-    for path in [
-        model_path,
-        calibrator_path,
-        threshold_path,
-    ]:
-        if not path.exists():
-            raise FileNotFoundError(
-                f"Required final artifact not found:\n{path}"
-            )
-
-    # --------------------------------------------------------
-    # Load frozen artifacts
-    # --------------------------------------------------------
-
-    model = joblib.load(
-        model_path
-    )
-
-    calibrator = joblib.load(
-        calibrator_path
-    )
-
-    threshold_artifact = joblib.load(
-        threshold_path
-    )
-
     threshold = float(
-        threshold_artifact[
-            "threshold"
-        ]
+        joblib.load(
+            model_dir
+            / "threshold.joblib"
+        )
     )
 
-    # --------------------------------------------------------
-    # Safety checks
-    # --------------------------------------------------------
-
-    if threshold <= 0 or threshold >= 1:
-        raise ValueError(
-            f"{target}: invalid threshold {threshold}"
-        )
-
-    if (
-        threshold_artifact.get(
-            "target"
-        )
-        != target
-    ):
-        raise ValueError(
-            f"{target}: threshold artifact target mismatch."
-        )
-
-    # --------------------------------------------------------
-    # Load LOCKED TEST using TRAIN-fitted preprocessing
-    # --------------------------------------------------------
-
-    data = prepare_processed_dataset(
-        "test_final.csv",
-        target,
-        "FINAL_LOCKED_TEST",
+    conformal = joblib.load(
+        model_dir
+        / "conformal.joblib"
     )
-
-    X_test = data[
-        "X_processed"
-    ]
-
-    y_test = (
-        data["y"]
-        .astype(int)
-        .to_numpy()
-    )
-
-    test_df = data[
-        "df"
-    ].copy()
 
     # --------------------------------------------------------
     # Raw model probability
     # --------------------------------------------------------
 
     raw_probability = (
-        model
-        .predict_proba(
-            X_test
+        model.predict_proba(
+            X
         )[:, 1]
     )
 
     # --------------------------------------------------------
-    # CALIBRATED probability
-    #
-    # The calibrator was fitted previously on CALIBRATION.
-    #
-    # Nothing is fitted here.
+    # Calibrated probability
     # --------------------------------------------------------
 
     calibrated_probability = (
         calibrator
-        .predict_proba(
-            X_test
-        )[:, 1]
+        .predict_proba(X)[:, 1]
     )
-
-    # --------------------------------------------------------
-    # Final classification
-    #
-    # Threshold was selected previously on CALIBRATION.
-    # --------------------------------------------------------
 
     predicted_class = (
         calibrated_probability
@@ -808,392 +279,274 @@ def evaluate_target(
     ).astype(int)
 
     # --------------------------------------------------------
+    # Conformal uncertainty
+    # --------------------------------------------------------
+
+    (
+        conformal_prediction,
+        prediction_sets,
+    ) = conformal.predict_set(
+        X
+    )
+
+    # --------------------------------------------------------
     # Metrics
     # --------------------------------------------------------
 
-    metrics = calculate_final_test_metrics(
-        y_true=y_test,
-        raw_probability=raw_probability,
-        calibrated_probability=calibrated_probability,
-        threshold=threshold,
-    )
-
-    metrics[
-        "Target"
-    ] = target
-
-    metrics[
-        "Model_Version"
-    ] = MODEL_VERSION
-
-    # --------------------------------------------------------
-    # Output directories
-    # --------------------------------------------------------
-
-    report_dir = (
-        FINAL_TEST_REPORTS
-        / target
-    )
-
-    data_dir = (
-        FINAL_TEST_DATA
-        / target
-    )
-
-    report_dir.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    data_dir.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    # --------------------------------------------------------
-    # Prediction table
-    # --------------------------------------------------------
-
-    required_identity = [
-        "USUBJID",
-        "CYCLE",
-    ]
-
-    missing_identity = [
-        col
-        for col in required_identity
-        if col not in test_df.columns
-    ]
-
-    if missing_identity:
-        raise ValueError(
-            f"{target}: missing identity columns "
-            f"{missing_identity}"
-        )
-
-    predictions = (
-        test_df[
-            [
-                "USUBJID",
-                "CYCLE",
-                target,
-            ]
-        ]
-        .copy()
-    )
-
-    predictions[
-        "RAW_PROBABILITY"
-    ] = raw_probability
-
-    predictions[
-        "CALIBRATED_PROBABILITY"
-    ] = calibrated_probability
-
-    predictions[
-        "SELECTED_THRESHOLD"
-    ] = threshold
-
-    predictions[
-        "PREDICTED_CLASS"
-    ] = predicted_class
-
-    predictions[
-        "ERROR_TYPE"
-    ] = np.select(
-        [
-            (
-                (y_test == 1)
-                & (predicted_class == 1)
+    metrics = {
+        "model_version":
+            MODEL_VERSION,
+        "target":
+            target,
+        "rows":
+            int(len(y)),
+        "patients":
+            int(
+                data["df"][
+                    "USUBJID"
+                ].nunique()
             ),
-            (
-                (y_test == 0)
-                & (predicted_class == 1)
+        "positive_rows":
+            int(y.sum()),
+        "prevalence":
+            float(y.mean()),
+        "raw": {
+            "pr_auc": float(
+                average_precision_score(
+                    y,
+                    raw_probability,
+                )
             ),
-            (
-                (y_test == 0)
-                & (predicted_class == 0)
+            "roc_auc": float(
+                roc_auc_score(
+                    y,
+                    raw_probability,
+                )
             ),
-            (
-                (y_test == 1)
-                & (predicted_class == 0)
+            "brier": float(
+                brier_score_loss(
+                    y,
+                    raw_probability,
+                )
             ),
-        ],
-        [
-            "TP",
-            "FP",
-            "TN",
-            "FN",
-        ],
-        default="UNKNOWN",
-    )
-
-    predictions[
-        "THRESHOLD_DISTANCE"
-    ] = np.abs(
-        calibrated_probability
-        - threshold
-    )
+            "log_loss": float(
+                log_loss(
+                    y,
+                    raw_probability,
+                    labels=[0, 1],
+                )
+            ),
+        },
+        "calibrated": {
+            "pr_auc": float(
+                average_precision_score(
+                    y,
+                    calibrated_probability,
+                )
+            ),
+            "roc_auc": float(
+                roc_auc_score(
+                    y,
+                    calibrated_probability,
+                )
+            ),
+            "brier": float(
+                brier_score_loss(
+                    y,
+                    calibrated_probability,
+                )
+            ),
+            "log_loss": float(
+                log_loss(
+                    y,
+                    calibrated_probability,
+                    labels=[0, 1],
+                )
+            ),
+        },
+        "threshold": {
+            "value":
+                threshold,
+            **classification_metrics(
+                y,
+                predicted_class,
+            ),
+        },
+        "conformal": (
+            conformal_metrics(
+                y,
+                prediction_sets,
+            )
+        ),
+    }
 
     # --------------------------------------------------------
     # Save predictions
     # --------------------------------------------------------
 
+    states = decode_state(
+        prediction_sets
+    )
+
+    predictions = pd.DataFrame({
+        "USUBJID":
+            data["df"][
+                "USUBJID"
+            ].to_numpy(),
+        "CYCLE":
+            data["df"][
+                "CYCLE"
+            ].to_numpy(),
+        "TARGET":
+            target,
+        "Y_TRUE":
+            y,
+        "RAW_PROBABILITY":
+            raw_probability,
+        "CALIBRATED_PROBABILITY":
+            calibrated_probability,
+        "THRESHOLD":
+            threshold,
+        "PREDICTED_CLASS":
+            predicted_class,
+        "CONFORMAL_POINT_PREDICTION":
+            np.asarray(
+                conformal_prediction
+            ).reshape(-1),
+        "UNCERTAINTY_STATE":
+            states,
+    })
+
+    output_dir = (
+        REPORTS_DIR
+        / "final_test"
+        / target
+    )
+
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
     predictions.to_csv(
-        data_dir
-        / "final_test_predictions.csv",
+        output_dir
+        / "predictions.csv",
         index=False,
     )
-
-    # Also save a copy under reports
-    predictions.to_csv(
-        report_dir
-        / "final_test_predictions.csv",
-        index=False,
-    )
-
-    # --------------------------------------------------------
-    # Save metrics
-    # --------------------------------------------------------
-
-    metrics_df = pd.DataFrame([
-        metrics
-    ])
-
-    metrics_df.to_csv(
-        report_dir
-        / "final_test_metrics.csv",
-        index=False,
-    )
-
-    # --------------------------------------------------------
-    # Save JSON metadata
-    # --------------------------------------------------------
-
-    metadata = {
-        "target": target,
-        "model_version": MODEL_VERSION,
-        "model_artifact": str(
-            model_path
-        ),
-        "calibrator_artifact": str(
-            calibrator_path
-        ),
-        "threshold_artifact": str(
-            threshold_path
-        ),
-        "threshold": threshold,
-        "test_dataset": "test_final.csv",
-        "test_status": "LOCKED",
-        "calibration_dataset": (
-            "calibration_final.csv"
-        ),
-        "threshold_selection_dataset": (
-            "CALIBRATION"
-        ),
-    }
 
     with open(
-        report_dir
-        / "final_test_metadata.json",
+        output_dir
+        / "metrics.json",
         "w",
         encoding="utf-8",
-    ) as f:
+    ) as file:
+
         json.dump(
-            metadata,
-            f,
-            indent=4,
+            metrics,
+            file,
+            indent=2,
         )
 
-    # --------------------------------------------------------
-    # Plots
-    # --------------------------------------------------------
-
-    save_roc_plot(
-        y_test,
-        raw_probability,
-        calibrated_probability,
-        report_dir / "roc_curve.png",
-        target,
-    )
-
-    save_pr_plot(
-        y_test,
-        raw_probability,
-        calibrated_probability,
-        report_dir / "precision_recall_curve.png",
-        target,
-    )
-
-    save_final_calibration_plot(
-        y_test,
-        raw_probability,
-        calibrated_probability,
-        report_dir / "calibration_curve.png",
-        target,
-    )
-
-    save_probability_distribution(
-        y_test,
-        calibrated_probability,
-        threshold,
-        report_dir / "probability_distribution.png",
-        target,
-    )
-
-    save_confusion_matrix(
-        y_test,
-        calibrated_probability,
-        threshold,
-        report_dir / "confusion_matrix.png",
-        target,
-    )
-
-    # --------------------------------------------------------
-    # Console
-    # --------------------------------------------------------
-
     print(
-        f"Model version       : {MODEL_VERSION}"
+        f"PR-AUC: "
+        f"{metrics['calibrated']['pr_auc']:.4f}"
     )
 
     print(
-        f"TEST rows           : {len(y_test):,}"
+        f"Brier: "
+        f"{metrics['calibrated']['brier']:.6f}"
     )
 
     print(
-        f"TEST positives      : {int(y_test.sum()):,}"
+        f"Sensitivity: "
+        f"{metrics['threshold']['recall']:.4f}"
     )
 
     print(
-        f"Selected threshold  : {threshold:.4f}"
-    )
-
-    print()
-
-    for key, value in metrics.items():
-
-        if isinstance(value, float):
-
-            print(
-                f"{key:25s}: {value:.4f}"
-            )
-
-        else:
-
-            print(
-                f"{key:25s}: {value}"
-            )
-
-    print()
-
-    print(
-        f"Predictions -> "
-        f"{data_dir / 'final_test_predictions.csv'}"
+        f"Specificity: "
+        f"{metrics['threshold']['specificity']:.4f}"
     )
 
     print(
-        f"Reports -> "
-        f"{report_dir}"
+        f"Conformal coverage: "
+        f"{metrics['conformal']['empirical_coverage']:.4f}"
     )
 
     return metrics
 
 
-# ============================================================
-# ALL TARGETS
-# ============================================================
+def main():
 
-def run_final_test_evaluation():
+    summary = []
 
-    print("=" * 80)
-    print(
-        "FINAL TEST EVALUATION | "
-        "CALIBRATED PROBABILITIES + SELECTED THRESHOLDS"
-    )
-    print("=" * 80)
+    for target in (
+        PREDICTION_TARGET_COLUMNS
+    ):
 
-    all_metrics = []
-
-    for target in TARGETS:
-
-        metrics = evaluate_target(
-            target
+        summary.append(
+            evaluate_target(
+                target
+            )
         )
 
-        all_metrics.append(
-            metrics
-        )
-
-    summary = pd.DataFrame(
-        all_metrics
+    output = (
+        REPORTS_DIR
+        / "final_test"
     )
 
-    FINAL_TEST_REPORTS.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    summary_path = (
-        FINAL_TEST_REPORTS
-        / "final_test_summary_calibrated.csv"
-    )
-
-    summary.to_csv(
-        summary_path,
+    pd.DataFrame([
+        {
+            "target":
+                result["target"],
+            "rows":
+                result["rows"],
+            "positives":
+                result[
+                    "positive_rows"
+                ],
+            "pr_auc":
+                result[
+                    "calibrated"
+                ]["pr_auc"],
+            "roc_auc":
+                result[
+                    "calibrated"
+                ]["roc_auc"],
+            "brier":
+                result[
+                    "calibrated"
+                ]["brier"],
+            "log_loss":
+                result[
+                    "calibrated"
+                ]["log_loss"],
+            "threshold":
+                result[
+                    "threshold"
+                ]["value"],
+            "sensitivity":
+                result[
+                    "threshold"
+                ]["recall"],
+            "specificity":
+                result[
+                    "threshold"
+                ]["specificity"],
+            "conformal_coverage":
+                result[
+                    "conformal"
+                ][
+                    "empirical_coverage"
+                ],
+        }
+        for result in summary
+    ]).to_csv(
+        output
+        / "summary.csv",
         index=False,
     )
 
-    print()
-    print("=" * 80)
-    print(
-        "FINAL CALIBRATED TEST SUMMARY"
-    )
-    print("=" * 80)
-
-    display_columns = [
-        "Target",
-        "N",
-        "Positive",
-        "Prevalence",
-        "Calibrated_PR_AUC",
-        "Calibrated_ROC_AUC",
-        "Calibrated_Brier",
-        "Calibrated_Log_Loss",
-        "Threshold",
-        "Precision",
-        "Recall_Sensitivity",
-        "Specificity",
-        "F1",
-        "Balanced_Accuracy",
-        "MCC",
-        "TN",
-        "FP",
-        "FN",
-        "TP",
-    ]
-
-    print(
-        summary[
-            display_columns
-        ].to_string(
-            index=False
-        )
-    )
-
-    print()
-    print(
-        f"Saved summary -> {summary_path}"
-    )
-
-    print()
-    print("=" * 80)
-    print(
-        "FINAL LOCKED TEST EVALUATION COMPLETE"
-    )
-    print("=" * 80)
-
 
 if __name__ == "__main__":
-    run_final_test_evaluation()
+    main()
 

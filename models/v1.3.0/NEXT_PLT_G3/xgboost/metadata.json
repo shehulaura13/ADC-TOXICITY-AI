@@ -1,0 +1,98 @@
+{
+  "version": "v1.3.0",
+  "status": "refit_on_full_train",
+  "target": "NEXT_PLT_G3",
+  "algorithm": "XGBClassifier",
+  "training_source": "train_observed.csv",
+  "training_rows": 10824,
+  "training_patients": 700,
+  "positive_rows": 259,
+  "positive_patients": 86,
+  "positive_prevalence": 0.023928307464892832,
+  "scale_pos_weight": 40.79150579150579,
+  "source_feature_count": 76,
+  "processed_feature_count": 87,
+  "best_params": {
+    "subsample": 1.0,
+    "reg_lambda": 5.0,
+    "reg_alpha": 0.01,
+    "n_estimators": 300,
+    "min_child_weight": 1,
+    "max_depth": 4,
+    "learning_rate": 0.05,
+    "gamma": 0.5,
+    "colsample_bytree": 0.7
+  },
+  "development_metrics": {
+    "logistic_overall_metrics": {
+      "pr_auc": 0.6230948921207683,
+      "roc_auc": 0.9911030630386995,
+      "brier": 0.02717859912493683,
+      "log_loss": 0.09710031801154646
+    },
+    "xgboost_baseline_overall_metrics": {
+      "pr_auc": 0.9569661128813349,
+      "roc_auc": 0.9989876970473278,
+      "brier": 0.004745455511128348,
+      "log_loss": 0.01744921790634931
+    },
+    "tuned_xgboost_overall_metrics": {
+      "pr_auc": 0.9604905572933942,
+      "roc_auc": 0.9990054214853079,
+      "brier": 0.004788765441158543,
+      "log_loss": 0.017572421221363304
+    }
+  },
+  "git_commit": "62afdc03f6088d1a834d7d07ad926e60dbf1998a",
+  "generated_at_utc": "2026-10-12T07:10:18.624014+00:00",
+  "test_used": false,
+  "calibration": {
+    "candidate_method": "sigmoid",
+    "selected_method": "sigmoid",
+    "dataset": "calibration_observed.csv",
+    "artifact": "calibrator.joblib",
+    "raw_probability_metrics": {
+      "brier": 0.003495726967230439,
+      "log_loss": 0.011847424320876598
+    },
+    "sigmoid_probability_metrics": {
+      "brier": 0.0022426195826669728,
+      "log_loss": 0.008699888803159675
+    },
+    "final_probability_metrics": {
+      "brier": 0.0022426195826669728,
+      "log_loss": 0.008699888803159675
+    },
+    "selection_rule": "Sigmoid retained only if both Brier score and log loss improve or remain equal on CAL.",
+    "test_used": false
+  },
+  "threshold": {
+    "target": "NEXT_PLT_G3",
+    "criterion": "maximize specificity subject to sensitivity >= 0.85",
+    "selected_threshold": 0.8420212390702042,
+    "selected_metrics": {
+      "threshold": 0.8420212390702042,
+      "sensitivity": 0.875,
+      "specificity": 0.999554367201426,
+      "precision": 0.9722222222222222,
+      "f1": 0.9210526315789473,
+      "balanced_accuracy": 0.937277183600713,
+      "mcc": 0.9210407195849969,
+      "tn": 2243.0,
+      "fp": 1.0,
+      "fn": 5.0,
+      "tp": 35.0
+    }
+  },
+  "conformal": {
+    "target": "NEXT_PLT_G3",
+    "method": "SplitConformalClassifier",
+    "conformity_score": "lac",
+    "confidence_level": 0.9,
+    "base_probability_source": "raw_xgboost",
+    "calibration_dataset": "calibration_observed.csv",
+    "base_model_refitted": false,
+    "test_used": false,
+    "longitudinal_note": "Prediction rows are repeated within patient. Standard row-level exchangeability is an approximation; coverage should be interpreted with this limitation."
+  }
+}

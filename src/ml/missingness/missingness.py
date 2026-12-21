@@ -1,20 +1,29 @@
 import numpy as np
 import pandas as pd
 
-from src.utils.config import ML_DATA
-from src.ml.missingness.missingness_validator import (
-    validate_missingness,
+from src.utils.config import (
+    DATA_QUALITY_REPORTS,
+    ML_DATA,
+    RANDOM_SEED,
 )
-from src.utils.constants import MISSINGNESS_CONFIG
+
+from src.utils.constants import (
+    MISSINGNESS_CONFIG,
+)
 
 
 # ============================================================
-# LOAD
+# IO
 # ============================================================
 
 def load_ml_master() -> pd.DataFrame:
 
     path = ML_DATA / "ml_master.csv"
+
+    if not path.exists():
+        raise FileNotFoundError(
+            f"ML master dataset not found: {path}"
+        )
 
     return pd.read_csv(path)
 
@@ -30,38 +39,45 @@ def inject_mcar(
     rng: np.random.Generator,
 ) -> pd.DataFrame:
 
-    df = df.copy()
-
     if column not in df.columns:
         raise ValueError(
-            f"Column '{column}' not found in ML_MASTER."
+            f"Missingness column not found: {column}"
         )
 
     if not 0 <= missing_rate <= 1:
         raise ValueError(
-            f"Invalid missing rate for {column}: "
-            f"{missing_rate}"
+            f"Invalid missingness rate for "
+            f"{column}: {missing_rate}"
         )
 
-    # Only choose currently observed values.
-    eligible = df.index[df[column].notna()]
+    result = df.copy()
+
+    eligible = result.index[
+        result[column].notna()
+    ]
 
     n_missing = int(
-        len(eligible) * missing_rate
+        round(
+            len(eligible)
+            * missing_rate
+        )
     )
 
     if n_missing == 0:
-        return df
+        return result
 
-    idx = rng.choice(
-        eligible,
+    selected = rng.choice(
+        eligible.to_numpy(),
         size=n_missing,
         replace=False,
     )
 
-    df.loc[idx, column] = np.nan
+    result.loc[
+        selected,
+        column,
+    ] = np.nan
 
-    return df
+    return result
 
 
 # ============================================================
@@ -75,25 +91,31 @@ def inject_patient_level_missingness(
     rng: np.random.Generator,
 ) -> pd.DataFrame:
 
-    df = df.copy()
-
     if column not in df.columns:
         raise ValueError(
-            f"Column '{column}' not found in ML_MASTER."
+            f"Missingness column not found: {column}"
         )
 
+    result = df.copy()
+
     patients = (
-        df.loc[df[column].notna(), "USUBJID"]
+        result.loc[
+            result[column].notna(),
+            "USUBJID",
+        ]
         .drop_duplicates()
         .to_numpy()
     )
 
     n_missing = int(
-        len(patients) * missing_rate
+        round(
+            len(patients)
+            * missing_rate
+        )
     )
 
     if n_missing == 0:
-        return df
+        return result
 
     selected_patients = rng.choice(
         patients,
@@ -101,20 +123,21 @@ def inject_patient_level_missingness(
         replace=False,
     )
 
-    mask = df["USUBJID"].isin(
-        selected_patients
-    )
+    result.loc[
+        result["USUBJID"].isin(
+            selected_patients
+        ),
+        column,
+    ] = np.nan
 
-    df.loc[mask, column] = np.nan
-
-    return df
+    return result
 
 
 # ============================================================
-# MAR
+# CONDITIONAL MISSINGNESS
 # ============================================================
 
-def inject_mar(
+def inject_conditional_missingness(
     df: pd.DataFrame,
     column: str,
     condition: pd.Series,
@@ -122,112 +145,196 @@ def inject_mar(
     rng: np.random.Generator,
 ) -> pd.DataFrame:
 
-    df = df.copy()
-
     if column not in df.columns:
         raise ValueError(
-            f"Column '{column}' not found in ML_MASTER."
+            f"Missingness column not found: {column}"
         )
 
-    eligible = df.index[
-        condition & df[column].notna()
+    if len(condition) != len(df):
+        raise ValueError(
+            "Missingness condition length does not "
+            "match dataframe."
+        )
+
+    if not 0 <= missing_rate <= 1:
+        raise ValueError(
+            f"Invalid missingness rate for "
+            f"{column}: {missing_rate}"
+        )
+
+    result = df.copy()
+
+    eligible = result.index[
+        condition
+        & result[column].notna()
     ]
 
     n_missing = int(
-        len(eligible) * missing_rate
+        round(
+            len(eligible)
+            * missing_rate
+        )
     )
 
     if n_missing == 0:
-        return df
+        return result
 
-    idx = rng.choice(
-        eligible,
+    selected = rng.choice(
+        eligible.to_numpy(),
         size=n_missing,
         replace=False,
     )
 
-    df.loc[idx, column] = np.nan
+    result.loc[
+        selected,
+        column,
+    ] = np.nan
 
-    return df
+    return result
 
 
 # ============================================================
 # REPORT
 # ============================================================
 
-def generate_missingness_report(
-    df: pd.DataFrame,
+def build_missingness_report(
+    original: pd.DataFrame,
+    observed: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    report = pd.DataFrame(
-        {
-            "Variable": df.columns,
-            "Missing": df.isna().sum().values,
-            "Percent": (
-                df.isna().mean() * 100
-            ).round(2).values,
-        }
+    rows = []
+
+    for column in observed.columns:
+
+        original_missing = int(
+            original[column].isna().sum()
+        )
+
+        observed_missing = int(
+            observed[column].isna().sum()
+        )
+
+        rows.append(
+            {
+                "VARIABLE": column,
+                "N_ROWS": len(observed),
+                "N_MISSING_BEFORE": (
+                    original_missing
+                ),
+                "N_MISSING_AFTER": (
+                    observed_missing
+                ),
+                "N_INJECTED": (
+                    observed_missing
+                    - original_missing
+                ),
+                "PCT_MISSING_AFTER": round(
+                    observed[column]
+                    .isna()
+                    .mean()
+                    * 100,
+                    3,
+                ),
+            }
+        )
+
+    return (
+        pd.DataFrame(rows)
+        .sort_values(
+            "PCT_MISSING_AFTER",
+            ascending=False,
+        )
+        .reset_index(drop=True)
     )
 
-    return report.sort_values(
-        "Percent",
-        ascending=False,
-    ).reset_index(drop=True)
-
 
 # ============================================================
-# SAVE
+# VALIDATION
 # ============================================================
 
-def save_outputs(
+def _validate_missingness(
+    original: pd.DataFrame,
     observed: pd.DataFrame,
-    report: pd.DataFrame,
 ) -> None:
 
-    observed.to_csv(
-        ML_DATA / "observed_dataset.csv",
-        index=False,
-    )
+    key = [
+        "USUBJID",
+        "CYCLE",
+    ]
 
-    report.to_csv(
-        ML_DATA / "missingness_report.csv",
-        index=False,
-    )
+    if len(original) != len(observed):
+        raise ValueError(
+            "Missingness injection changed row count."
+        )
+
+    for column in key:
+
+        if column not in observed.columns:
+            raise ValueError(
+                f"Missing required key column: {column}"
+            )
+
+        if observed[column].isna().any():
+            raise ValueError(
+                f"Key column contains missing values: "
+                f"{column}"
+            )
+
+        if not original[column].equals(
+            observed[column]
+        ):
+            raise ValueError(
+                f"Missingness injection changed "
+                f"{column}."
+            )
+
+    if observed.duplicated(key).any():
+        raise ValueError(
+            "Duplicate patient-cycle rows detected."
+        )
+
+    for column in MISSINGNESS_CONFIG:
+
+        if column not in observed.columns:
+            raise ValueError(
+                f"Configured missingness variable "
+                f"not found: {column}"
+            )
 
 
 # ============================================================
-# MAIN
+# PIPELINE
 # ============================================================
 
-def inject_missingness():
+def inject_missingness() -> pd.DataFrame:
 
-    print("=" * 60)
-    print("INJECTING MISSINGNESS")
-    print("=" * 60)
+    print(
+        "\n=== Synthetic observation "
+        "missingness ==="
+    )
 
     original = load_ml_master()
 
     observed = original.copy()
 
-    rng = np.random.default_rng(42)
-
-    # --------------------------------------------------------
-    # Basic structure checks
-    # --------------------------------------------------------
-
-    original_rows = len(original)
-
-    original_patients = (
-        original["USUBJID"].nunique()
+    rng = np.random.default_rng(
+        RANDOM_SEED
     )
 
     # --------------------------------------------------------
-    # MCAR
+    # Row-level MCAR
+    #
+    # ECOG and LVEF are handled separately.
     # --------------------------------------------------------
 
-    for column, rate in MISSINGNESS_CONFIG.items():
+    for column, rate in (
+        MISSINGNESS_CONFIG.items()
+    ):
 
-        if column == "ECOG":
+        if column in {
+            "ECOG",
+            "LVEF",
+        }:
             continue
 
         observed = inject_mcar(
@@ -240,112 +347,103 @@ def inject_missingness():
     # --------------------------------------------------------
     # ECOG
     #
-    # Patient-level missingness because ECOG is a
-    # patient-level / baseline-style clinical variable.
+    # ECOG is baseline/patient-level in this project.
+    # Selected subjects therefore have ECOG missing
+    # across all their longitudinal rows.
     # --------------------------------------------------------
 
-    if "ECOG" in MISSINGNESS_CONFIG:
-
-        observed = inject_patient_level_missingness(
+    observed = (
+        inject_patient_level_missingness(
             observed,
             column="ECOG",
-            missing_rate=MISSINGNESS_CONFIG["ECOG"],
+            missing_rate=(
+                MISSINGNESS_CONFIG["ECOG"]
+            ),
             rng=rng,
         )
+    )
 
     # --------------------------------------------------------
-    # LVEF MAR
+    # LVEF
     #
-    # LVEF is allowed to be missing after Cycle 1.
-    # Cycle 1 remains observed.
+    # Preserve baseline and Cycle 1.
+    # Simulate reduced observation frequency later.
     # --------------------------------------------------------
 
-    observed = inject_mar(
+    observed = (
+        inject_conditional_missingness(
+            observed,
+            column="LVEF",
+            condition=(
+                observed["CYCLE"] > 1
+            ),
+            missing_rate=(
+                MISSINGNESS_CONFIG["LVEF"]
+            ),
+            rng=rng,
+        )
+    )
+
+    _validate_missingness(
+        original,
         observed,
-        column="LVEF",
-        condition=observed["CYCLE"] != 1,
-        missing_rate=0.25,
-        rng=rng,
     )
 
-    # --------------------------------------------------------
-    # Structural validation
-    # --------------------------------------------------------
-
-    if len(observed) != original_rows:
-        raise ValueError(
-            "Missingness injection changed row count."
-        )
-
-    if (
-        observed["USUBJID"].nunique()
-        != original_patients
-    ):
-        raise ValueError(
-            "Missingness injection changed patient count."
-        )
-
-    if not observed["USUBJID"].equals(
-        original["USUBJID"]
-    ):
-        raise ValueError(
-            "USUBJID changed during missingness injection."
-        )
-
-    if not observed["CYCLE"].equals(
-        original["CYCLE"]
-    ):
-        raise ValueError(
-            "CYCLE changed during missingness injection."
-        )
-
-    # --------------------------------------------------------
-    # Report
-    # --------------------------------------------------------
-
-    report = generate_missingness_report(
-        observed
-    )
-
-    validate_missingness(
-        original=original,
-        observed=observed,
-        report=report,
-        config=MISSINGNESS_CONFIG,
-    )
-
-    save_outputs(
+    report = build_missingness_report(
+        original,
         observed,
-        report,
     )
 
-    print()
-    print(
-        f"Original rows : {len(original):,}"
+    ML_DATA.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    DATA_QUALITY_REPORTS.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    output_path = (
+        ML_DATA
+        / "observed_dataset.csv"
+    )
+
+    report_path = (
+        DATA_QUALITY_REPORTS
+        / "missingness_report.csv"
+    )
+
+    observed.to_csv(
+        output_path,
+        index=False,
+    )
+
+    report.to_csv(
+        report_path,
+        index=False,
     )
 
     print(
-        f"Observed rows : {len(observed):,}"
+        f"Rows: {len(observed):,}"
     )
 
     print(
-        f"Patients      : "
+        "Patients: "
         f"{observed['USUBJID'].nunique():,}"
     )
 
-    print()
-    print("Missingness report:")
-    print(report)
-
-    print()
     print(
-        "Observed dataset saved successfully."
+        f"Saved: {output_path}"
     )
+
+    print(
+        f"Saved: {report_path}"
+    )
+
+    return observed
 
 
 if __name__ == "__main__":
     inject_missingness()
-
-
-
 

@@ -1,10 +1,7 @@
-from pathlib import Path
-
 import pandas as pd
-
 from src.utils.config import SDTM_DATA
 from src.sdtm.validators.lb_validator import validate_lb
-from src.utils.config import DATE_FORMAT,STUDYID,STUDY_NAME,DOMAIN_LB
+from src.utils.config import DATE_FORMAT,STUDYID,DOMAIN_LB
 
 
 # ---------------------------------------

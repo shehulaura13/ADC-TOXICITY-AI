@@ -1,0 +1,87 @@
+{
+  "status": "PASS",
+  "source_features": 76,
+  "splits": {
+    "TRAIN": {
+      "rows": 10824,
+      "patients": 700,
+      "sha256": "df3f3caf693fed379e308b6af8c314edfb82beffa1e13b8009e07b2ec5273c21",
+      "targets": {
+        "NEXT_ANY_G3": {
+          "positive_rows": 398,
+          "positive_patients": 142,
+          "prevalence": 0.03677014042867702
+        },
+        "NEXT_ANC_G3": {
+          "positive_rows": 49,
+          "positive_patients": 15,
+          "prevalence": 0.004526977087952698
+        },
+        "NEXT_PLT_G3": {
+          "positive_rows": 259,
+          "positive_patients": 86,
+          "prevalence": 0.023928307464892832
+        },
+        "NEXT_LIVER_G3": {
+          "positive_rows": 91,
+          "positive_patients": 43,
+          "prevalence": 0.008407243163340725
+        }
+      }
+    },
+    "CALIBRATION": {
+      "rows": 2284,
+      "patients": 150,
+      "sha256": "68e20604f1f0612fa1d07ceaf8345016e2f8b1bb3333f9bdd930b57e2cb3a4a3",
+      "targets": {
+        "NEXT_ANY_G3": {
+          "positive_rows": 71,
+          "positive_patients": 31,
+          "prevalence": 0.031085814360770576
+        },
+        "NEXT_ANC_G3": {
+          "positive_rows": 8,
+          "positive_patients": 2,
+          "prevalence": 0.0035026269702276708
+        },
+        "NEXT_PLT_G3": {
+          "positive_rows": 40,
+          "positive_patients": 19,
+          "prevalence": 0.017513134851138354
+        },
+        "NEXT_LIVER_G3": {
+          "positive_rows": 24,
+          "positive_patients": 11,
+          "prevalence": 0.010507880910683012
+        }
+      }
+    },
+    "TEST": {
+      "rows": 2308,
+      "patients": 150,
+      "sha256": "04b6de07aa30958637adecf427d521588886e92b8a931ff2fce2d83f94775020",
+      "targets": {
+        "NEXT_ANY_G3": {
+          "positive_rows": 85,
+          "positive_patients": 30,
+          "prevalence": 0.03682842287694974
+        },
+        "NEXT_ANC_G3": {
+          "positive_rows": 8,
+          "positive_patients": 2,
+          "prevalence": 0.0034662045060658577
+        },
+        "NEXT_PLT_G3": {
+          "positive_rows": 56,
+          "positive_patients": 18,
+          "prevalence": 0.024263431542461005
+        },
+        "NEXT_LIVER_G3": {
+          "positive_rows": 23,
+          "positive_patients": 11,
+          "prevalence": 0.00996533795493934
+        }
+      }
+    }
+  }
+}

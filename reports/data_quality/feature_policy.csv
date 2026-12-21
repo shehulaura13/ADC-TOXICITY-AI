@@ -1,0 +1,162 @@
+VARIABLE,DTYPE,ROLE,USE_IN_MODEL,REASON
+USUBJID,object,traceability,False,Record identification and provenance.
+CYCLE,int64,demographics_baseline,True,Prespecified research predictor.
+VISIT,object,traceability,False,Record identification and provenance.
+VISIT_DATE,object,traceability,False,Record identification and provenance.
+AGE,int64,demographics_baseline,True,Prespecified research predictor.
+SEX,object,demographics_baseline,True,Prespecified research predictor.
+RACE,object,demographics_baseline,True,Prespecified research predictor.
+HEIGHT,float64,redundant,False,Alternative representation not selected.
+WEIGHT,float64,redundant,False,Alternative representation not selected.
+BMI,float64,demographics_baseline,True,Prespecified research predictor.
+BSA,float64,redundant,False,Alternative representation not selected.
+ECOG,object,demographics_baseline,True,Prespecified research predictor.
+PRIOR_LINES,int64,demographics_baseline,True,Prespecified research predictor.
+PRIOR_ANTHRACYCLINE,object,demographics_baseline,True,Prespecified research predictor.
+LIVER_METS,object,demographics_baseline,True,Prespecified research predictor.
+LUNG_METS,object,demographics_baseline,True,Prespecified research predictor.
+BONE_METS,object,demographics_baseline,True,Prespecified research predictor.
+BRAIN_METS,object,demographics_baseline,True,Prespecified research predictor.
+ALTBL,float64,demographics_baseline,True,Prespecified research predictor.
+ASTBL,float64,demographics_baseline,True,Prespecified research predictor.
+ALBBL,float64,demographics_baseline,True,Prespecified research predictor.
+ALPBL,float64,demographics_baseline,True,Prespecified research predictor.
+BILIBL,float64,demographics_baseline,True,Prespecified research predictor.
+ANCBL,float64,demographics_baseline,True,Prespecified research predictor.
+PLTBL,float64,demographics_baseline,True,Prespecified research predictor.
+LVEFBL,float64,demographics_baseline,True,Prespecified research predictor.
+ALB,float64,current_measures,True,Prespecified research predictor.
+ALP,float64,current_measures,True,Prespecified research predictor.
+ALT,float64,current_measures,True,Prespecified research predictor.
+ANC,float64,current_measures,True,Prespecified research predictor.
+AST,float64,current_measures,True,Prespecified research predictor.
+BILI,float64,current_measures,True,Prespecified research predictor.
+HGB,float64,current_measures,True,Prespecified research predictor.
+PLAT,float64,current_measures,True,Prespecified research predictor.
+LVEF,float64,current_measures,True,Prespecified research predictor.
+EXDOSE,float64,redundant,False,Alternative representation not selected.
+EXDOSEKG,float64,exposure,True,Prespecified research predictor.
+EXDOSELVL,object,redundant,False,Alternative representation not selected.
+TREATMENT_GIVEN,int64,exposure,True,Prespecified research predictor.
+RECIST_RESPONSE,object,disease_response,False,Outside the primary toxicity prediction context.
+RECIST_RESPONSE_STD,object,disease_response,False,Outside the primary toxicity prediction context.
+PCT_CHANGE_FROM_BASELINE,float64,disease_response,False,Outside the primary toxicity prediction context.
+PD_FLAG,int64,disease_response,False,Outside the primary toxicity prediction context.
+ORR_FLAG,int64,disease_response,False,Outside the primary toxicity prediction context.
+DSDECOD,float64,administrative,False,Administrative/disposition information excluded.
+DSTERM,float64,administrative,False,Administrative/disposition information excluded.
+DISCONTINUE,int64,administrative,False,Administrative/disposition information excluded.
+COMPLETED,int64,administrative,False,Administrative/disposition information excluded.
+DOSE_DELAY,int64,exposure,True,Prespecified research predictor.
+ANC_G3,float64,current_outcome,False,Primary model uses historical toxicity features.
+LIVER_G3,float64,current_outcome,False,Primary model uses historical toxicity features.
+PLT_G3,float64,current_outcome,False,Primary model uses historical toxicity features.
+CARDIAC_G3,float64,current_outcome,False,Primary model uses historical toxicity features.
+OTHER_G3,float64,current_outcome,False,Primary model uses historical toxicity features.
+ANY_G3,float64,current_outcome,False,Primary model uses historical toxicity features.
+MAX_CTCAE,float64,current_outcome,False,Primary model uses historical toxicity features.
+N_AE,float64,current_outcome,False,Primary model uses historical toxicity features.
+TARGET_CYCLE,float64,traceability,False,Record identification and provenance.
+TARGET_ELIGIBLE,int64,eligibility,False,Future outcome availability must not be predictive.
+NEXT_ANY_G3,float64,target,False,Prediction outcome.
+NEXT_ANC_G3,float64,target,False,Prediction outcome.
+NEXT_PLT_G3,float64,target,False,Prediction outcome.
+NEXT_LIVER_G3,float64,target,False,Prediction outcome.
+ALT_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+AST_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+ALB_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+ALP_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+BILI_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+ANC_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+PLAT_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+LVEF_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+ECOG_WAS_MISSING,int64,synthetic_missingness,False,Artificial missingness indicator excluded.
+HAS_PREVIOUS_CYCLE,int64,redundant,False,Alternative representation not selected.
+ALT_PREV,float64,history_labs,True,Prespecified research predictor.
+ALT_CHANGE,float64,history_labs,True,Prespecified research predictor.
+ALT_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALT_MEAN_3,float64,history_labs,True,Prespecified research predictor.
+ALT_MIN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALT_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+AST_PREV,float64,history_labs,True,Prespecified research predictor.
+AST_CHANGE,float64,history_labs,True,Prespecified research predictor.
+AST_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+AST_MEAN_3,float64,history_labs,True,Prespecified research predictor.
+AST_MIN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+AST_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALB_PREV,float64,history_labs,True,Prespecified research predictor.
+ALB_CHANGE,float64,history_labs,True,Prespecified research predictor.
+ALB_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALB_MEAN_3,float64,history_labs,True,Prespecified research predictor.
+ALB_MIN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALB_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALP_PREV,float64,history_labs,True,Prespecified research predictor.
+ALP_CHANGE,float64,history_labs,True,Prespecified research predictor.
+ALP_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALP_MEAN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALP_MIN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ALP_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+BILI_PREV,float64,history_labs,True,Prespecified research predictor.
+BILI_CHANGE,float64,history_labs,True,Prespecified research predictor.
+BILI_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+BILI_MEAN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+BILI_MIN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+BILI_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ANC_PREV,float64,history_labs,True,Prespecified research predictor.
+ANC_CHANGE,float64,history_labs,True,Prespecified research predictor.
+ANC_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ANC_MEAN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+ANC_MIN_3,float64,history_labs,True,Prespecified research predictor.
+ANC_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+PLAT_PREV,float64,history_labs,True,Prespecified research predictor.
+PLAT_CHANGE,float64,history_labs,True,Prespecified research predictor.
+PLAT_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+PLAT_MEAN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+PLAT_MIN_3,float64,history_labs,True,Prespecified research predictor.
+PLAT_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+LVEF_PREV,float64,history_labs,True,Prespecified research predictor.
+LVEF_CHANGE,float64,history_labs,True,Prespecified research predictor.
+LVEF_PCT_CHANGE,float64,not_selected,False,Exploratory variable omitted from the primary model.
+LVEF_MEAN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+LVEF_MIN_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+LVEF_MAX_3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+CUM_DOSE,float64,exposure,True,Prespecified research predictor.
+PREV_DOSE,float64,exposure,True,Prespecified research predictor.
+DOSE_CHANGE,float64,exposure,True,Prespecified research predictor.
+DOSE_PCT_CHANGE,float64,redundant,False,Alternative representation not selected.
+PREV_DELAY,int64,exposure,True,Prespecified research predictor.
+N_DELAYS,int64,exposure,True,Prespecified research predictor.
+ALT_ULN,float64,clinical_transforms,True,Prespecified research predictor.
+AST_ULN,float64,clinical_transforms,True,Prespecified research predictor.
+ALP_ULN,float64,clinical_transforms,True,Prespecified research predictor.
+BILI_ULN,float64,clinical_transforms,True,Prespecified research predictor.
+LOW_ALB,int64,clinical_transforms,True,Prespecified research predictor.
+HIGH_BILI,int64,clinical_transforms,True,Prespecified research predictor.
+ALT_GT3ULN,int64,clinical_transforms,True,Prespecified research predictor.
+AST_GT3ULN,int64,clinical_transforms,True,Prespecified research predictor.
+PREV_ANY_G3,int64,toxicity_history,True,Prespecified research predictor.
+EVER_HAD_ANY_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+TIME_SINCE_ANY_G3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+CONSEC_ANY_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+N_ANY_G3,int64,toxicity_history,True,Prespecified research predictor.
+ANY_G3_LAST3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+PREV_ANC_G3,int64,toxicity_history,True,Prespecified research predictor.
+EVER_HAD_ANC_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+TIME_SINCE_ANC_G3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+CONSEC_ANC_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+N_ANC_G3,int64,toxicity_history,True,Prespecified research predictor.
+ANC_G3_LAST3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+PREV_PLT_G3,int64,toxicity_history,True,Prespecified research predictor.
+EVER_HAD_PLT_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+TIME_SINCE_PLT_G3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+CONSEC_PLT_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+N_PLT_G3,int64,toxicity_history,True,Prespecified research predictor.
+PLT_G3_LAST3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+PREV_LIVER_G3,int64,toxicity_history,True,Prespecified research predictor.
+EVER_HAD_LIVER_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+TIME_SINCE_LIVER_G3,float64,not_selected,False,Exploratory variable omitted from the primary model.
+CONSEC_LIVER_G3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+N_LIVER_G3,int64,toxicity_history,True,Prespecified research predictor.
+LIVER_G3_LAST3,int64,not_selected,False,Exploratory variable omitted from the primary model.
+PREV_MAX_CTCAE,float64,toxicity_history,True,Prespecified research predictor.
+PREV_N_AE,float64,toxicity_history,True,Prespecified research predictor.

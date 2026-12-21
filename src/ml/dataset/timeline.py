@@ -11,10 +11,6 @@ def build_timeline(adlb: pd.DataFrame) -> pd.DataFrame:
     Therefore we reduce ADLB to exactly one row per:
         USUBJID + VISITNUM
 
-    IMPORTANT:
-        This does NOT remove clinical visits/cycles.
-        It only removes duplicate laboratory TEST rows
-        belonging to the same visit.
     """
 
     required = [

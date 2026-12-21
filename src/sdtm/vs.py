@@ -1,5 +1,4 @@
 import pandas as pd
-
 from src.utils.config import SDTM_DATA, DATE_FORMAT,STUDYID,DOMAIN_VS
 from src.sdtm.validators.vs_validator import validate_vs
 

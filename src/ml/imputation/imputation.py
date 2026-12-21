@@ -1,61 +1,63 @@
+from __future__ import annotations
+
+import json
+
 import pandas as pd
 
-from src.utils.config import ML_DATA
-from src.ml.imputation.imputation_validator import validate_imputation
+from src.utils.config import (
+    DATA_QUALITY_REPORTS,
+    ML_DATA,
+)
+
+from src.utils.constants import (
+    BASELINE_CATEGORICAL_COLUMNS,
+    LONGITUDINAL_LABS,
+)
+
+
+SPLIT_FILES = {
+    "TRAIN": "train_observed.csv",
+    "CALIBRATION": "calibration_observed.csv",
+    "TEST": "test_observed.csv",
+}
 
 
 # ============================================================
-# Columns that receive longitudinal imputation
+# IO
 # ============================================================
 
-LONGITUDINAL_COLUMNS = [
-    "ALT",
-    "AST",
-    "ALB",
-    "ALP",
-    "BILI",
-    "ANC",
-    "PLAT",
-    "LVEF",
-]
-
-ECOG_COLUMN = "ECOG"
-
-
-# ============================================================
-# Load split
-# ============================================================
-
-def load_split(filename: str) -> pd.DataFrame:
+def load_split(
+    filename: str,
+) -> pd.DataFrame:
 
     path = ML_DATA / filename
 
     if not path.exists():
         raise FileNotFoundError(
-            f"Dataset not found: {path}"
+            f"Split dataset not found: {path}"
         )
 
     return pd.read_csv(path)
 
 
 # ============================================================
-# Sort longitudinal data
+# ORDERING
 # ============================================================
 
-def sort_dataset(
+def sort_longitudinal(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    required = [
+    required = {
         "USUBJID",
         "CYCLE",
-    ]
+    }
 
-    missing = set(required) - set(df.columns)
+    missing = required - set(df.columns)
 
     if missing:
         raise ValueError(
-            f"Dataset missing required columns: "
+            f"Missing required columns: "
             f"{sorted(missing)}"
         )
 
@@ -65,11 +67,12 @@ def sort_dataset(
             ["USUBJID", "CYCLE"]
         )
         .reset_index(drop=True)
+        .copy()
     )
 
 
 # ============================================================
-# Add missingness indicators
+# MISSINGNESS FLAGS
 # ============================================================
 
 def add_missingness_flags(
@@ -77,284 +80,440 @@ def add_missingness_flags(
     columns: list[str],
 ) -> pd.DataFrame:
 
-    df = df.copy()
+    result = df.copy()
 
-    for col in columns:
+    for column in columns:
 
-        if col not in df.columns:
+        if column not in result.columns:
             raise ValueError(
-                f"Missing imputation column: {col}"
+                f"Imputation column missing: "
+                f"{column}"
             )
 
-        df[f"{col}_WAS_MISSING"] = (
-            df[col].isna().astype(int)
+        result[
+            f"{column}_WAS_MISSING"
+        ] = (
+            result[column]
+            .isna()
+            .astype("int8")
         )
 
-    return df
+    return result
 
 
 # ============================================================
-# Longitudinal forward fill
-# ============================================================
-
-def forward_fill(
-    df: pd.DataFrame,
-    columns: list[str],
-) -> pd.DataFrame:
-
-    df = df.copy()
-
-    df[columns] = (
-        df
-        .groupby("USUBJID")[columns]
-        .ffill()
-    )
-
-    return df
-
-
-# ============================================================
-# Learn fallback values from TRAIN ONLY
+# TRAIN-ONLY FALLBACK VALUES
 # ============================================================
 
 def fit_fallback_values(
     train_df: pd.DataFrame,
-    columns: list[str],
-) -> dict[str, float]:
+) -> dict[str, float | int]:
 
-    fallback_values = {}
+    values: dict[
+        str,
+        float | int,
+    ] = {}
 
-    for col in columns:
+    # --------------------------------------------------------
+    # Continuous longitudinal variables
+    # --------------------------------------------------------
 
-        median = train_df[col].median()
+    for column in LONGITUDINAL_LABS:
+
+        median = (
+            train_df[column]
+            .median()
+        )
 
         if pd.isna(median):
             raise ValueError(
-                f"Cannot calculate training median "
-                f"for {col}."
+                "Cannot calculate TRAIN median "
+                f"for {column}."
             )
 
-        fallback_values[col] = float(median)
+        values[column] = float(
+            median
+        )
 
-    # ECOG is ordinal, so use the training mode.
-    if ECOG_COLUMN in train_df.columns:
+    # --------------------------------------------------------
+    # Baseline categorical/ordinal variables
+    # --------------------------------------------------------
 
-        mode = train_df[ECOG_COLUMN].mode()
+    for column in (
+        BASELINE_CATEGORICAL_COLUMNS
+    ):
+
+        mode = (
+            train_df[column]
+            .dropna()
+            .mode()
+        )
 
         if mode.empty:
             raise ValueError(
-                "Cannot calculate training ECOG mode."
+                "Cannot calculate TRAIN mode "
+                f"for {column}."
             )
 
-        fallback_values[ECOG_COLUMN] = mode.iloc[0]
-        
+        value = mode.iloc[0]
 
-    return fallback_values
+        if hasattr(value, "item"):
+            value = value.item()
+
+        values[column] = value
+
+    return values
 
 
 # ============================================================
-# Apply TRAIN-derived fallback values
+# LONGITUDINAL FORWARD FILL
+# ============================================================
+
+def forward_fill_history(
+    df: pd.DataFrame,
+) -> pd.DataFrame:
+
+    result = df.copy()
+
+    result[LONGITUDINAL_LABS] = (
+        result
+        .groupby(
+            "USUBJID",
+            sort=False,
+        )[LONGITUDINAL_LABS]
+        .ffill()
+    )
+
+    return result
+
+
+# ============================================================
+# APPLY TRAIN FALLBACK
 # ============================================================
 
 def apply_fallback_values(
     df: pd.DataFrame,
-    fallback_values: dict[str, float],
+    fallback_values: dict[
+        str,
+        float | int,
+    ],
 ) -> pd.DataFrame:
 
-    df = df.copy()
+    result = df.copy()
 
-    for col, value in fallback_values.items():
+    for column, value in (
+        fallback_values.items()
+    ):
 
-        if col not in df.columns:
-            continue
+        if column not in result.columns:
+            raise ValueError(
+                f"Fallback column missing: "
+                f"{column}"
+            )
 
-        df[col] = df[col].fillna(value)
+        result[column] = (
+            result[column]
+            .fillna(value)
+        )
 
-    return df
+    return result
 
 
 # ============================================================
-# Impute one split
+# ONE SPLIT
 # ============================================================
 
 def impute_split(
     df: pd.DataFrame,
-    fallback_values: dict[str, float],
+    fallback_values: dict[
+        str,
+        float | int,
+    ],
 ) -> pd.DataFrame:
 
-    df = sort_dataset(df)
+    result = sort_longitudinal(df)
 
-    df = add_missingness_flags(
-        df,
-        LONGITUDINAL_COLUMNS + [ECOG_COLUMN],
+    imputation_columns = (
+        LONGITUDINAL_LABS
+        + BASELINE_CATEGORICAL_COLUMNS
     )
 
-    # Carry the last available observation forward
-    # within each patient.
-    df = forward_fill(
-        df,
-        LONGITUDINAL_COLUMNS,
+    # Record missingness BEFORE filling anything.
+    result = add_missingness_flags(
+        result,
+        imputation_columns,
     )
 
-    # Any remaining missing values are first-cycle
-    # / never-observed values and receive TRAIN-derived
-    # fallback statistics.
-    df = apply_fallback_values(
-        df,
+    # Only longitudinal clinical measurements are
+    # carried forward within a patient.
+    result = forward_fill_history(
+        result
+    )
+
+    # Remaining missing values use parameters estimated
+    # from TRAIN only.
+    result = apply_fallback_values(
+        result,
         fallback_values,
     )
 
-    return df
+    return result
 
 
 # ============================================================
-# Main pipeline
+# VALIDATION
 # ============================================================
 
-def run_imputation():
+def _validate_imputation(
+    before: pd.DataFrame,
+    after: pd.DataFrame,
+    dataset_name: str,
+) -> None:
 
-    print("=" * 60)
-    print("LONGITUDINAL IMPUTATION")
-    print("=" * 60)
+    if len(before) != len(after):
+        raise ValueError(
+            f"{dataset_name}: row count changed "
+            "during imputation."
+        )
 
-    # --------------------------------------------------------
-    # Load already-created patient-level splits
-    # --------------------------------------------------------
+    before_keys = (
+        before[
+            ["USUBJID", "CYCLE"]
+        ]
+        .reset_index(drop=True)
+    )
 
-    print("\nLoading splits...")
+    after_keys = (
+        after[
+            ["USUBJID", "CYCLE"]
+        ]
+        .reset_index(drop=True)
+    )
 
-    train_df = load_split("train.csv")
-    calibration_df = load_split("calibration.csv")
-    test_df = load_split("test.csv")
+    if not before_keys.equals(
+        after_keys
+    ):
+        raise ValueError(
+            f"{dataset_name}: patient-cycle "
+            "identity changed during imputation."
+        )
+
+    required = (
+        LONGITUDINAL_LABS
+        + BASELINE_CATEGORICAL_COLUMNS
+    )
+
+    remaining = (
+        after[required]
+        .isna()
+        .sum()
+    )
+
+    remaining = remaining[
+        remaining > 0
+    ]
+
+    if not remaining.empty:
+        raise ValueError(
+            f"{dataset_name}: imputation "
+            "incomplete:\n"
+            f"{remaining}"
+        )
+
+    for column in required:
+
+        flag = (
+            f"{column}_WAS_MISSING"
+        )
+
+        if flag not in after.columns:
+            raise ValueError(
+                f"{dataset_name}: missing "
+                f"indicator {flag}."
+            )
+
+        if not set(
+            after[flag].unique()
+        ).issubset({0, 1}):
+            raise ValueError(
+                f"{dataset_name}: invalid "
+                f"missingness flag {flag}."
+            )
+
+
+# ============================================================
+# IMPUTATION AUDIT
+# ============================================================
+
+def build_imputation_audit(
+    before: pd.DataFrame,
+    after: pd.DataFrame,
+    dataset_name: str,
+) -> pd.DataFrame:
+
+    rows = []
+
+    columns = (
+        LONGITUDINAL_LABS
+        + BASELINE_CATEGORICAL_COLUMNS
+    )
+
+    for column in columns:
+
+        rows.append(
+            {
+                "SPLIT": dataset_name,
+                "VARIABLE": column,
+                "N_MISSING_BEFORE": int(
+                    before[column]
+                    .isna()
+                    .sum()
+                ),
+                "PCT_MISSING_BEFORE": float(
+                    before[column]
+                    .isna()
+                    .mean()
+                ),
+                "N_MISSING_AFTER": int(
+                    after[column]
+                    .isna()
+                    .sum()
+                ),
+                "PCT_MISSING_AFTER": float(
+                    after[column]
+                    .isna()
+                    .mean()
+                ),
+            }
+        )
+
+    return pd.DataFrame(rows)
+
+
+# ============================================================
+# PIPELINE
+# ============================================================
+
+def run_imputation() -> None:
 
     print(
-        f"Train:       {len(train_df):,} rows | "
-        f"{train_df['USUBJID'].nunique():,} patients"
+        "\n=== Longitudinal imputation ==="
     )
 
-    print(
-        f"Calibration: {len(calibration_df):,} rows | "
-        f"{calibration_df['USUBJID'].nunique():,} patients"
+    splits = {
+        name: load_split(filename)
+        for name, filename
+        in SPLIT_FILES.items()
+    }
+
+    # --------------------------------------------------------
+    # Learn population fallback values from TRAIN ONLY.
+    # --------------------------------------------------------
+
+    train = sort_longitudinal(
+        splits["TRAIN"]
     )
 
-    print(
-        f"Test:        {len(test_df):,} rows | "
-        f"{test_df['USUBJID'].nunique():,} patients"
+    fallback_values = (
+        fit_fallback_values(
+            train
+        )
     )
 
-    # --------------------------------------------------------
-    # IMPORTANT:
-    # Fit fallback statistics using TRAIN ONLY.
-    # --------------------------------------------------------
-
-    print("\nFitting TRAIN-only fallback values...")
-
-    train_for_fit = sort_dataset(train_df)
-
-    fallback_values = fit_fallback_values(
-        train_for_fit,
-        LONGITUDINAL_COLUMNS,
+    DATA_QUALITY_REPORTS.mkdir(
+        parents=True,
+        exist_ok=True,
     )
 
-    print("\nTraining fallback values:")
+    with open(
+        DATA_QUALITY_REPORTS
+        / "imputation_parameters.json",
+        "w",
+        encoding="utf-8",
+    ) as file:
+        json.dump(
+            fallback_values,
+            file,
+            indent=2,
+        )
 
-    for col, value in fallback_values.items():
+    outputs = {}
+    audit_tables = []
 
-        if isinstance(value, (int, float)):
-            print(f"{col}: {value:.4f}")
-        else:
-            print(f"{col}: {value}")
+    for name, df in splits.items():
 
+        before = sort_longitudinal(
+            df
+        )
 
-    # --------------------------------------------------------
-    # Impute TRAIN
-    # --------------------------------------------------------
+        after = impute_split(
+            before,
+            fallback_values,
+        )
 
-    print("\nImputing TRAIN...")
+        _validate_imputation(
+            before,
+            after,
+            dataset_name=name,
+        )
 
-    train_imputed = impute_split(
-        train_df,
-        fallback_values,
+        outputs[name] = after
+
+        audit_tables.append(
+            build_imputation_audit(
+                before,
+                after,
+                dataset_name=name,
+            )
+        )
+
+    output_files = {
+        "TRAIN": "train_imputed.csv",
+        "CALIBRATION": (
+            "calibration_imputed.csv"
+        ),
+        "TEST": "test_imputed.csv",
+    }
+
+    for name, df in outputs.items():
+
+        path = (
+            ML_DATA
+            / output_files[name]
+        )
+
+        df.to_csv(
+            path,
+            index=False,
+        )
+
+        print(
+            f"{name:12s} "
+            f"rows={len(df):,} | "
+            f"patients="
+            f"{df['USUBJID'].nunique():,}"
+        )
+
+    audit = pd.concat(
+        audit_tables,
+        ignore_index=True,
     )
 
-    # --------------------------------------------------------
-    # Impute CALIBRATION
-    # --------------------------------------------------------
-
-    print("Imputing CALIBRATION...")
-
-    calibration_imputed = impute_split(
-        calibration_df,
-        fallback_values,
-    )
-
-    # --------------------------------------------------------
-    # Impute TEST
-    # --------------------------------------------------------
-
-    print("Imputing TEST...")
-
-    test_imputed = impute_split(
-        test_df,
-        fallback_values,
-    )
-
-    # --------------------------------------------------------
-    # Validate
-    # --------------------------------------------------------
-
-    print("\nValidating TRAIN...")
-    validate_imputation(train_imputed)
-
-    print("Validating CALIBRATION...")
-    validate_imputation(calibration_imputed)
-
-    print("Validating TEST...")
-    validate_imputation(test_imputed)
-
-    # --------------------------------------------------------
-    # Save
-    # --------------------------------------------------------
-
-    train_path = ML_DATA / "train_imputed.csv"
-    calibration_path = ML_DATA / "calibration_imputed.csv"
-    test_path = ML_DATA / "test_imputed.csv"
-
-    train_imputed.to_csv(
-        train_path,
+    audit.to_csv(
+        DATA_QUALITY_REPORTS
+        / "imputation_audit.csv",
         index=False,
     )
 
-    calibration_imputed.to_csv(
-        calibration_path,
-        index=False,
+    print(
+        "✓ TRAIN-only fallback "
+        "parameters saved"
     )
 
-    test_imputed.to_csv(
-        test_path,
-        index=False,
+    print(
+        "✓ Imputation audit saved"
     )
-
-    print("\nSaved:")
-
-    print(train_path)
-    print(calibration_path)
-    print(test_path)
-
-    print("\n" + "=" * 60)
-    print("IMPUTATION COMPLETE")
-    print("=" * 60)
 
 
 if __name__ == "__main__":
     run_imputation()
-
-
-
-
-
-
-
-
-
-

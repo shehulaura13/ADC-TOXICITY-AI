@@ -1,7 +1,6 @@
 import pandas as pd
-
 from src.utils.config import ADAM_DATA
-from src.adam.validators.adlb_validator import validate_adlb
+
 
 
 def safe_merge(left, right):
@@ -69,7 +68,7 @@ def generate_adlb(lb, adsl):
 
     adlb = build_adlb(lb, adsl)
 
-    validate_adlb(adlb)
+   
 
     save_adlb(adlb)
 

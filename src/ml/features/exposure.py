@@ -1,113 +1,113 @@
+import numpy as np
 import pandas as pd
-
-from src.utils.constants import STANDARD_DOSE
 
 
 def build_exposure_features(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    df = (
-        df.sort_values(
+    result = (
+        df
+        .sort_values(
             ["USUBJID", "CYCLE"]
         )
         .reset_index(drop=True)
         .copy()
     )
 
-    # ========================================================
-    # Cumulative exposure through current cycle
-    # ========================================================
+    required = {
+        "USUBJID",
+        "CYCLE",
+        "EXDOSEKG",
+        "DOSE_DELAY",
+    }
 
-    df["CUM_DOSE"] = (
-        df.groupby("USUBJID")["EXDOSEKG"]
-        .cumsum()
+    missing = required - set(
+        result.columns
     )
 
-    # ========================================================
-    # Previous cumulative exposure
-    # ========================================================
-
-    df["PREV_CUM_DOSE"] = (
-        df.groupby("USUBJID")["CUM_DOSE"]
-        .shift(1)
-        .fillna(0)
-    )
-
-    # ========================================================
-    # Current relative dose intensity
-    # ========================================================
-
-    df["DOSE_INTENSITY"] = (
-        df["EXDOSEKG"] / STANDARD_DOSE
-    )
-
-    # ========================================================
-    # Previous dose
-    # ========================================================
-
-    df["PREV_DOSE"] = (
-        df.groupby("USUBJID")["EXDOSEKG"]
-        .shift(1)
-    )
-
-    # First cycle has no previous dose.
-    # Using current dose is a reasonable baseline.
-    df["PREV_DOSE"] = (
-        df["PREV_DOSE"]
-        .fillna(df["EXDOSEKG"])
-    )
-
-    # ========================================================
-    # Dose change
-    # ========================================================
-
-    df["DOSE_CHANGE"] = (
-        df["EXDOSEKG"]
-        - df["PREV_DOSE"]
-    )
-
-    df["DOSE_PCT_CHANGE"] = (
-        df["DOSE_CHANGE"]
-        /
-        df["PREV_DOSE"].replace(
-            0,
-            pd.NA,
+    if missing:
+        raise ValueError(
+            "Exposure features missing "
+            f"columns: {sorted(missing)}"
         )
-    )
 
-    # ========================================================
-    # Previous delay
-    # ========================================================
+    # --------------------------------------------------------
+    # Cumulative administered dose through current cycle
+    #
+    # Valid because the prediction time is AFTER the
+    # current-cycle treatment decision.
+    # --------------------------------------------------------
 
-    df["PREV_DELAY"] = (
-        df.groupby("USUBJID")["DOSE_DELAY"]
-        .shift(1)
-        .fillna(0)
-    )
-
-  
-
-    # ========================================================
-    # Number of previous/current delays
-    # ========================================================
-
-    df["N_DELAYS"] = (
-        df.groupby("USUBJID")["DOSE_DELAY"]
+    result["CUM_DOSE"] = (
+        result.groupby(
+            "USUBJID",
+            sort=False,
+        )["EXDOSEKG"]
         .cumsum()
     )
 
-  
+    # --------------------------------------------------------
+    # Previous administered dose
+    # --------------------------------------------------------
 
-    # ========================================================
-    # Full-dose indicator
-    # ========================================================
+    result["PREV_DOSE"] = (
+        result.groupby(
+            "USUBJID",
+            sort=False,
+        )["EXDOSEKG"]
+        .shift(1)
+        .fillna(0.0)
+    )
 
-    df["FULL_DOSE"] = (
-        df["EXDOSEKG"] >= STANDARD_DOSE
-    ).astype(int)
+    # --------------------------------------------------------
+    # Current vs previous dose
+    # --------------------------------------------------------
 
-    return df
+    result["DOSE_CHANGE"] = (
+        result["EXDOSEKG"]
+        - result["PREV_DOSE"]
+    )
+
+    denominator = (
+        result["PREV_DOSE"]
+        .replace(0, np.nan)
+    )
+
+    result["DOSE_PCT_CHANGE"] = (
+        result["DOSE_CHANGE"]
+        / denominator
+    )
+
+    # --------------------------------------------------------
+    # Previous delay
+    # --------------------------------------------------------
+
+    result["PREV_DELAY"] = (
+        result.groupby(
+            "USUBJID",
+            sort=False,
+        )["DOSE_DELAY"]
+        .shift(1)
+        .fillna(0)
+        .astype("int8")
+    )
+
+    # --------------------------------------------------------
+    # Number of delays observed through current cycle
+    # --------------------------------------------------------
+
+    result["N_DELAYS"] = (
+        result.groupby(
+            "USUBJID",
+            sort=False,
+        )["DOSE_DELAY"]
+        .cumsum()
+        .astype(int)
+    )
+
+    return result
+
 
 
 

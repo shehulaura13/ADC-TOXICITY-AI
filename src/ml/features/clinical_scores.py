@@ -1,10 +1,9 @@
-import numpy as np
 import pandas as pd
 
 from src.utils.constants import (
     ALT_ULN,
-    AST_ULN,
     ALP_ULN,
+    AST_ULN,
     BILI_ULN,
 )
 
@@ -13,109 +12,72 @@ def build_clinical_scores(
     df: pd.DataFrame,
 ) -> pd.DataFrame:
 
-    df = df.copy()
+    result = df.copy()
 
-    # ========================================================
-    # Laboratory / ULN ratios
-    # ========================================================
+    required = {
+        "ALT",
+        "AST",
+        "ALP",
+        "BILI",
+        "ALB",
+    }
 
-    df["ALT_ULN"] = df["ALT"] / ALT_ULN
-
-    df["AST_ULN"] = df["AST"] / AST_ULN
-
-    df["ALP_ULN"] = df["ALP"] / ALP_ULN
-
-    df["BILI_ULN"] = df["BILI"] / BILI_ULN
-
-    # ========================================================
-    # De Ritis ratio
-    # ========================================================
-
-    df["DE_RITIS"] = (
-        df["AST"]
-        / df["ALT"].replace(0, np.nan)
+    missing = required - set(
+        result.columns
     )
 
-    # ========================================================
-    # Platelet / albumin ratio
-    # ========================================================
-
-    df["PLAT_ALB_RATIO"] = (
-        df["PLAT"]
-        / df["ALB"].replace(0, np.nan)
-    )
-
-    # ========================================================
-    # ANC / albumin ratio
-    # ========================================================
-
-    df["ANC_ALB_RATIO"] = (
-        df["ANC"]
-        / df["ALB"].replace(0, np.nan)
-    )
-
-    # ========================================================
-    # ALBI
-    # ========================================================
-
-    bilirubin_umol = df["BILI"] * 17.1
-
-    safe_bilirubin = bilirubin_umol.replace(
-        0,
-        np.nan,
-    )
-
-    df["ALBI"] = (
-        np.log10(safe_bilirubin) * 0.66
-        - 0.085 * df["ALB"]
-    )
-
-    # ========================================================
-    # APRI
-    # ========================================================
-
-    df["APRI"] = (
-        (df["AST"] / AST_ULN) * 100
-        / df["PLAT"].replace(0, np.nan)
-    )
-
-    # ========================================================
-    # FIB-4
-    # ========================================================
-
-    df["FIB4"] = (
-        df["AGE"] * df["AST"]
-        /
-        (
-            df["PLAT"].replace(0, np.nan)
-            *
-            np.sqrt(
-                df["ALT"].replace(0, np.nan)
-            )
+    if missing:
+        raise ValueError(
+            "Clinical features missing "
+            f"columns: {sorted(missing)}"
         )
+
+    # --------------------------------------------------------
+    # Laboratory values relative to reference ULN
+    # --------------------------------------------------------
+
+    result["ALT_ULN"] = (
+        result["ALT"]
+        / ALT_ULN
     )
 
-    # ========================================================
-    # Clinical flags
-    # ========================================================
+    result["AST_ULN"] = (
+        result["AST"]
+        / AST_ULN
+    )
 
-    df["LOW_ALB"] = (
-        df["ALB"] < 3.5
-    ).astype(int)
+    result["ALP_ULN"] = (
+        result["ALP"]
+        / ALP_ULN
+    )
 
-    df["HIGH_BILI"] = (
-        df["BILI"] > BILI_ULN
-    ).astype(int)
+    result["BILI_ULN"] = (
+        result["BILI"]
+        / BILI_ULN
+    )
 
-    df["ALT_GT3ULN"] = (
-        df["ALT_ULN"] >= 3
-    ).astype(int)
+    # --------------------------------------------------------
+    # Clinically interpretable flags
+    # --------------------------------------------------------
 
-    df["AST_GT3ULN"] = (
-        df["AST_ULN"] >= 3
-    ).astype(int)
+    result["LOW_ALB"] = (
+        result["ALB"] < 3.5
+    ).astype("int8")
 
-    return df
+    result["HIGH_BILI"] = (
+        result["BILI"] > BILI_ULN
+    ).astype("int8")
+
+    result["ALT_GT3ULN"] = (
+        result["ALT_ULN"] >= 3.0
+    ).astype("int8")
+
+    result["AST_GT3ULN"] = (
+        result["AST_ULN"] >= 3.0
+    ).astype("int8")
+
+    return result
+
 
 
 

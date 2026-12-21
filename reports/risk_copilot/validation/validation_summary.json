@@ -1,0 +1,8 @@
+{
+  "model_version": "v1.3.0",
+  "patient_cycles_checked": 2308,
+  "endpoint_predictions_checked": 9232,
+  "failure_count": 0,
+  "status": "PASS",
+  "comparison_source": "frozen locked TEST prediction artifacts"
+}

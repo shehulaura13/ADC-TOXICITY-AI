@@ -1,59 +1,149 @@
+from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
-from src.utils.config import ML_DATA
-
-from src.ml.features.temporal import (
-    build_temporal_features,
+from src.ml.features.clinical_scores import (
+    build_clinical_scores,
 )
 
 from src.ml.features.exposure import (
     build_exposure_features,
 )
 
-from src.ml.features.clinical_scores import (
-    build_clinical_scores,
+from src.ml.features.temporal import (
+    build_temporal_features,
 )
 
 from src.ml.features.toxicity import (
     build_toxicity_features,
 )
 
-from src.ml.features.validator import (
-    validate_features,
+from src.utils.config import ML_DATA
+
+from src.utils.constants import (
+    PREDICTION_TARGET_COLUMNS,
 )
 
 
-def _encode_binary_columns(
+SPLIT_FILES = {
+    "TRAIN": (
+        "train_imputed.csv",
+        "train_features.csv",
+    ),
+    "CALIBRATION": (
+        "calibration_imputed.csv",
+        "calibration_features.csv",
+    ),
+    "TEST": (
+        "test_imputed.csv",
+        "test_features.csv",
+    ),
+}
+
+
+def _validate_feature_input(
     df: pd.DataFrame,
-) -> pd.DataFrame:
+    dataset_name: str,
+) -> None:
 
-    df = df.copy()
+    required = {
+        "USUBJID",
+        "CYCLE",
+        "TARGET_CYCLE",
+        *PREDICTION_TARGET_COLUMNS,
+    }
 
-    for col in df.columns:
+    missing = required - set(df.columns)
 
-        if df[col].dtype == "object":
+    if missing:
+        raise ValueError(
+            f"{dataset_name}: missing feature "
+            f"input columns: {sorted(missing)}"
+        )
 
-            values = set(
-                df[col]
-                .dropna()
-                .unique()
+    if df.duplicated(
+        ["USUBJID", "CYCLE"]
+    ).any():
+        raise ValueError(
+            f"{dataset_name}: duplicate "
+            "patient-cycle rows."
+        )
+
+
+def _validate_features(
+    before: pd.DataFrame,
+    after: pd.DataFrame,
+    dataset_name: str,
+) -> None:
+
+    if len(before) != len(after):
+        raise ValueError(
+            f"{dataset_name}: feature engineering "
+            "changed row count."
+        )
+
+    key_columns = [
+        "USUBJID",
+        "CYCLE",
+        "TARGET_CYCLE",
+    ]
+
+    before_keys = (
+        before[key_columns]
+        .reset_index(drop=True)
+    )
+
+    after_keys = (
+        after[key_columns]
+        .reset_index(drop=True)
+    )
+
+    if not before_keys.equals(
+        after_keys
+    ):
+        raise ValueError(
+            f"{dataset_name}: feature engineering "
+            "changed prediction identity."
+        )
+
+    for target in (
+        PREDICTION_TARGET_COLUMNS
+    ):
+
+        if not before[target].reset_index(
+            drop=True
+        ).equals(
+            after[target].reset_index(
+                drop=True
+            )
+        ):
+            raise ValueError(
+                f"{dataset_name}: target "
+                f"{target} changed during "
+                "feature engineering."
             )
 
-            if values.issubset(
-                {"Y", "N"}
-            ):
+    numeric = after.select_dtypes(
+        include="number"
+    )
 
-                df[col] = (
-                    df[col]
-                    .replace({
-                        "Y": 1,
-                        "N": 0,
-                    })
-                    .astype(int)
-                )
+    if np.isinf(
+        numeric.to_numpy()
+    ).any():
+        raise ValueError(
+            f"{dataset_name}: infinite "
+            "numeric values detected."
+        )
 
-    return df
+    if after.duplicated(
+        ["USUBJID", "CYCLE"]
+    ).any():
+        raise ValueError(
+            f"{dataset_name}: duplicate "
+            "patient-cycle rows after "
+            "feature engineering."
+        )
 
 
 def build_features_for_dataset(
@@ -62,203 +152,103 @@ def build_features_for_dataset(
     dataset_name: str,
 ) -> pd.DataFrame:
 
-    print("=" * 60)
-
     print(
-        f"Building features for {dataset_name}..."
+        f"\n=== Feature engineering: "
+        f"{dataset_name} ==="
     )
 
-    # --------------------------------------------------------
-    # Load
-    # --------------------------------------------------------
-
-    df = pd.read_csv(input_path)
-
-    print(
-        f"Loaded {len(df):,} rows"
+    before = pd.read_csv(
+        input_path
     )
 
-    # --------------------------------------------------------
-    # Basic ordering
-    # --------------------------------------------------------
-
-    df = (
-        df.sort_values(
+    before = (
+        before
+        .sort_values(
             ["USUBJID", "CYCLE"]
         )
         .reset_index(drop=True)
     )
 
-    # --------------------------------------------------------
-    # Binary encoding
-    # --------------------------------------------------------
-
-    df = _encode_binary_columns(df)
-
-    # --------------------------------------------------------
-    # General features
-    # --------------------------------------------------------
-    df["HAS_PREVIOUS_CYCLE"] = (df["CYCLE"] > 0).astype(int)
-    df["FIRST_CYCLE"] = (
-        df["CYCLE"] == 1
-    ).astype(int)
-
-    df["LATE_TREATMENT"] = (
-        df["CYCLE"] >= 6
-    ).astype(int)
-
-
-
-    # --------------------------------------------------------
-    # Temporal features
-    # --------------------------------------------------------
-
-    print(
-        "Building temporal features..."
+    _validate_feature_input(
+        before,
+        dataset_name,
     )
 
-    df = build_temporal_features(df)
+    result = before.copy()
 
     # --------------------------------------------------------
-    # Exposure features
+    # Deterministic feature engineering only.
+    #
+    # No statistics are learned from CAL or TEST.
     # --------------------------------------------------------
 
-    print(
-        "Building exposure features..."
+    result = build_temporal_features(
+        result
     )
 
-    df = build_exposure_features(df)
-
-    # --------------------------------------------------------
-    # Clinical features
-    # --------------------------------------------------------
-
-    print(
-        "Building clinical scores..."
+    result = build_exposure_features(
+        result
     )
 
-    df = build_clinical_scores(df)
-
-    # --------------------------------------------------------
-    # Toxicity history features
-    # --------------------------------------------------------
-
-    print(
-        "Building toxicity features..."
+    result = build_clinical_scores(
+        result
     )
 
-    df = build_toxicity_features(df)
-
-    # --------------------------------------------------------
-    # Validate
-    # --------------------------------------------------------
-
-    validate_features(
-        df,
-        dataset_name=dataset_name,
+    result = build_toxicity_features(
+        result
     )
 
-    # --------------------------------------------------------
-    # Save
-    # --------------------------------------------------------
+    _validate_features(
+        before,
+        result,
+        dataset_name,
+    )
 
-    df.to_csv(
+    result.to_csv(
         output_path,
         index=False,
     )
 
     print(
-        f"Saved -> {output_path}"
+        f"Rows: {len(result):,}"
     )
 
     print(
-        f"Final shape: {df.shape}"
-    )
-
-    return df
-
-
-def build_features():
-
-    print("=" * 60)
-    print(
-        "FEATURE ENGINEERING PIPELINE"
-    )
-    print("=" * 60)
-
-    train_path = (
-        ML_DATA / "train_imputed.csv"
-    )
-
-    calibration_path = (
-        ML_DATA / "calibration_imputed.csv"
-    )
-
-    test_path = (
-        ML_DATA / "test_imputed.csv"
-    )
-
-    # ========================================================
-    # TRAIN
-    # ========================================================
-
-    train_df = build_features_for_dataset(
-        input_path=train_path,
-        output_path=(
-            ML_DATA / "train_features.csv"
-        ),
-        dataset_name="TRAIN",
-    )
-
-    # ========================================================
-    # CALIBRATION
-    # ========================================================
-
-    calibration_df = build_features_for_dataset(
-        input_path=calibration_path,
-        output_path=(
-            ML_DATA / "calibration_features.csv"
-        ),
-        dataset_name="CALIBRATION",
-    )
-
-    # ========================================================
-    # TEST
-    # ========================================================
-
-    test_df = build_features_for_dataset(
-        input_path=test_path,
-        output_path=(
-            ML_DATA / "test_features.csv"
-        ),
-        dataset_name="TEST",
-    )
-
-    print("=" * 60)
-    print(
-        "FEATURE ENGINEERING COMPLETE"
-    )
-    print("=" * 60)
-
-    print(
-        f"Train:       {train_df.shape}"
+        f"Columns: {result.shape[1]:,}"
     )
 
     print(
-        f"Calibration: {calibration_df.shape}"
+        f"Saved: {output_path}"
     )
+
+    return result
+
+
+def build_features() -> None:
 
     print(
-        f"Test:        {test_df.shape}"
+        "\n=== Feature engineering pipeline ==="
     )
 
-    return (
-        train_df,
-        calibration_df,
-        test_df,
-    )
+    for name, (
+        input_filename,
+        output_filename,
+    ) in SPLIT_FILES.items():
+
+        build_features_for_dataset(
+            input_path=(
+                ML_DATA
+                / input_filename
+            ),
+            output_path=(
+                ML_DATA
+                / output_filename
+            ),
+            dataset_name=name,
+        )
 
 
 if __name__ == "__main__":
     build_features()
+
 
